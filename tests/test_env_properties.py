@@ -19,24 +19,36 @@ def pools(draw: st.DrawFn) -> Pool:
     K = draw(st.integers(3, 10))
     C = draw(st.integers(1, min(4, K)))
     answers = np.array(
-        draw(st.lists(st.lists(st.integers(-1, C - 1), min_size=K, max_size=K), min_size=P,
-                      max_size=P)),
+        draw(
+            st.lists(
+                st.lists(st.integers(-1, C - 1), min_size=K, max_size=K), min_size=P, max_size=P
+            )
+        ),
         dtype=np.int16,
-    )  # fmt: skip
+    )
     # Few distinct confidence values -> exact ties in summed confidence are exercised too.
     conf = np.array(
-        draw(st.lists(st.lists(st.sampled_from([-0.1, -0.2, -0.5]), min_size=K, max_size=K),
-                      min_size=P, max_size=P))
-    )  # fmt: skip
+        draw(
+            st.lists(
+                st.lists(st.sampled_from([-0.1, -0.2, -0.5]), min_size=K, max_size=K),
+                min_size=P,
+                max_size=P,
+            )
+        )
+    )
     correct = np.zeros((P, K), dtype=bool)
     for p in range(P):
         gold = draw(st.integers(-1, C - 1))  # -1: no correct answer in the pool
         if gold >= 0:
             correct[p, gold] = True
     return Pool(
-        tuple(f"h{p}" for p in range(P)), answers, conf, correct, np.ones(P, np.int64),
+        tuple(f"h{p}" for p in range(P)),
+        answers,
+        conf,
+        correct,
+        np.ones(P, np.int64),
         ("s",) * P,
-    )  # fmt: skip
+    )
 
 
 @settings(max_examples=60, deadline=None)

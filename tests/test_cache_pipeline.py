@@ -80,8 +80,15 @@ def test_build_rows_rejects_incomplete_pool() -> None:
 
 def test_build_split_cache_writes_files(tmp_path: Path) -> None:
     write_problems(tmp_path / "problems" / "test.jsonl", PROBLEMS)
-    run(PROBLEMS, FakeGenerator(), split="test", out_dir=tmp_path / "raw", n=4, seed=0,
-        batch_problems=2)  # fmt: skip
+    run(
+        PROBLEMS,
+        FakeGenerator(),
+        split="test",
+        out_dir=tmp_path / "raw",
+        n=4,
+        seed=0,
+        batch_problems=2,
+    )
     meta = build_split_cache(
         "test", tmp_path / "problems", tmp_path / "raw", tmp_path / "cache", 4, save_texts=True
     )

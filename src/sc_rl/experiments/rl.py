@@ -41,9 +41,15 @@ def run_rl(
     val = ctx.trajectories("val", variant, n_max) if "val" in ctx.pools else None
     t0 = time.time()
     res = train(
-        ctx.pools["train"], lam, qcfg, n_max=n_max, conf_edges=edges, seed=seed,
-        method=method, val_traj=val,
-    )  # fmt: skip
+        ctx.pools["train"],
+        lam,
+        qcfg,
+        n_max=n_max,
+        conf_edges=edges,
+        seed=seed,
+        method=method,
+        val_traj=val,
+    )
     runtime = time.time() - t0
     evals: dict[str, dict[str, Any]] = {
         split: result_block(evaluate(res, ctx.trajectories(split, variant, n_max), nb), lam)
@@ -74,10 +80,16 @@ def run_rl(
     ctx.save(out, payload)
     save_q(str(out.with_suffix(".npz")), res, lam=lam, seed=seed)
     log.info(
-        "%s/%s λ=%g seed=%d: test J=%.4f acc=%.4f n=%.2f (%.1fs)", exp, tag or variant, lam,
-        seed, evals["test"]["J"], evals["test"]["accuracy"],
-        evals["test"]["mean_n"], runtime,
-    )  # fmt: skip
+        "%s/%s λ=%g seed=%d: test J=%.4f acc=%.4f n=%.2f (%.1fs)",
+        exp,
+        tag or variant,
+        lam,
+        seed,
+        evals["test"]["J"],
+        evals["test"]["accuracy"],
+        evals["test"]["mean_n"],
+        runtime,
+    )
     return True
 
 

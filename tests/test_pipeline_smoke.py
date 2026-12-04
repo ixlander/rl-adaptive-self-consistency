@@ -88,3 +88,39 @@ def test_rl_results_deterministic(ctx: Context, tmp_path: Path) -> None:
     run_rl(ctx, "main", "votes_conf", 0.01, 0)
     b = json.loads((ctx.results_dir / "main/votes_conf/lambda=0.01/seed=0.json").read_text())
     assert a["eval"] == b["eval"] and a["train"] == b["train"]
+
+
+def test_figures_and_tables_from_results(ctx: Context, tmp_path: Path) -> None:
+    import sys
+
+    import yaml
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from make_figures import build
+    from run_experiments import run_data
+
+    run_data(ctx)
+    run_baselines(ctx)
+    run_main(ctx)
+    run_dp(ctx)
+    run_sarsa(ctx)
+    run_sensitivity(ctx)
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_path.write_text(yaml.safe_dump(config_to_dict(ctx.cfg)), encoding="utf-8")
+    figs, tables = tmp_path / "figures", tmp_path / "tables"
+    build(ctx.results_dir, figs, tables, str(cfg_path))
+    for name in (
+        "F1_pareto_test",
+        "F2_learning_curves",
+        "F3_policy_b1",
+        "F4_ablation",
+        "F5_per_level",
+        "F6_pareto_transfer",
+        "F7_data_stats",
+        "F8_sensitivity",
+    ):
+        assert (figs / f"{name}.png").exists() and (figs / f"{name}.pdf").exists(), name
+    for name in ("main_table", "bootstrap", "dp_gap", "sarsa_vs_q", "sensitivity"):
+        assert (tables / f"{name}.csv").exists() and (tables / f"{name}.md").exists(), name
+    md = (tables / "main_table.md").read_text(encoding="utf-8")
+    assert "**" in md and "Oracle" in md

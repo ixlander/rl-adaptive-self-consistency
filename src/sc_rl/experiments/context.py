@@ -35,10 +35,15 @@ class Context:
 
     @classmethod
     def build(
-        cls, cfg: Config, *, cache_dir: Path | None = None, results_dir: Path | None = None,
-        splits: tuple[str, ...] = ("train", "val", "test", "transfer"), force: bool = False,
+        cls,
+        cfg: Config,
+        *,
+        cache_dir: Path | None = None,
+        results_dir: Path | None = None,
+        splits: tuple[str, ...] = ("train", "val", "test", "transfer"),
+        force: bool = False,
         check_hash: bool = True,
-    ) -> Context:  # fmt: skip
+    ) -> Context:
         cache = Path(cache_dir or cfg.paths.cache_dir)
         pools = {
             s: load_pool(cache, s, check_hash=check_hash)

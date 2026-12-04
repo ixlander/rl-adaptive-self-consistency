@@ -123,8 +123,14 @@ def train(
             eps = epsilon_at(ep, total, cfg)
             s_row, r_row, u_row, a_row = S[e], R[e], U[e], A[e]
 
-            def choose(t: int, s: int, *, u_row: list[float] = u_row, a_row: list[int] = a_row,
-                       eps: float = eps) -> int:  # fmt: skip
+            def choose(
+                t: int,
+                s: int,
+                *,
+                u_row: list[float] = u_row,
+                a_row: list[int] = a_row,
+                eps: float = eps,
+            ) -> int:
                 if t == T - 1:
                     return STOP
                 if u_row[t] < eps:

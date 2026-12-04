@@ -285,9 +285,13 @@ def run(
         write_part(path, samples)
         written += 1
         log.info(
-            "%s batch %d/%d: %d samples in %.0fs", split, b + 1, n_batches, len(samples),
+            "%s batch %d/%d: %d samples in %.0fs",
+            split,
+            b + 1,
+            n_batches,
+            len(samples),
             time.time() - t0,
-        )  # fmt: skip
+        )
     return written
 
 

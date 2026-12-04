@@ -72,8 +72,11 @@ def run_dp(ctx: Context) -> None:
     R = ctx.cfg.experiment.dp_rollouts_per_problem
     for variant in ("votes_conf", "votes_only"):
         out_dir = ctx.path("dp", variant)
-        todo = [lam for lam in ctx.cfg.experiment.lambdas if not ctx.exists(
-            out_dir / lam_dir(lam) / "dp.json")]  # fmt: skip
+        todo = [
+            lam
+            for lam in ctx.cfg.experiment.lambdas
+            if not ctx.exists(out_dir / lam_dir(lam) / "dp.json")
+        ]
         if not todo:
             continue
         rng = make_rng(ctx.cfg.experiment.eval_seed + 3)
@@ -98,7 +101,9 @@ def run_dp(ctx: Context) -> None:
             }
             ctx.save(path, payload)
             np.savez_compressed(
-                path.with_suffix(".npz"), stop=sol.stop, visits=model.visits.reshape(space.shape),
+                path.with_suffix(".npz"),
+                stop=sol.stop,
+                visits=model.visits.reshape(space.shape),
                 p_correct=model.p_correct.reshape(space.shape),
-            )  # fmt: skip
+            )
             log.info("DP %s λ=%g: test J=%.4f", variant, lam, evals["test"]["J"])
