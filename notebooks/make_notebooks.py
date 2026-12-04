@@ -71,11 +71,13 @@ print(rec[0]["text"][-300:])
 def monitor(num_shards: int) -> dict[str, object]:
     return code(
         f"""
-# Live progress: one bar over all parts + per-GPU utilisation (refreshes every 30 s).
-import subprocess, time
-from tqdm.auto import tqdm
+# Progress as plain text lines (visible in interactive mode AND in the log of a
+# "Save & Run All" commit, where tqdm widgets are not logged). Also mirrored to progress.txt.
+import datetime, subprocess, time
 
 EXPECTED = {json.dumps(EXPECTED_PARTS)}
+TOTAL = sum(EXPECTED.values())
+EVERY = 300  # seconds between progress lines
 def done_parts():
     return sum(len(glob.glob(f"{{OUT}}/{{s}}/part-*.jsonl.gz")) for s in EXPECTED)
 def gpu_status():
@@ -83,14 +85,26 @@ def gpu_status():
                         "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
     return " | ".join(f"GPU{{i}} {{u.strip()}}% {{int(m) / 1024:.1f}}GB"
                       for i, u, m in (l.split(",") for l in q.strip().splitlines()))
+def report(t0, start_parts):
+    done = done_parts()
+    el = time.time() - t0
+    rate = (done - start_parts) / el if el > 0 else 0
+    eta = datetime.timedelta(seconds=int((TOTAL - done) / rate)) if rate > 0 else "?"
+    state = ",".join("running" if p.poll() is None else f"exit {{p.returncode}}" for p in procs)
+    line = (f"[{{datetime.timedelta(seconds=int(el))}}] parts {{done}}/{{TOTAL}} "
+            f"({{100 * done / TOTAL:.0f}}%) | ETA {{eta}} | {{gpu_status()}} | procs: {{state}}")
+    print(line, flush=True)
+    with open(f"{{WORK}}/progress.txt", "a") as fh:
+        fh.write(line + "\\n")
 
-bar = tqdm(total=sum(EXPECTED.values()), initial=done_parts(), unit="part", desc="generation")
+t0, start_parts = time.time(), done_parts()
+report(t0, start_parts)
 while any(p.poll() is None for p in procs):
-    time.sleep(30)
-    bar.update(done_parts() - bar.n)
-    bar.set_postfix_str(gpu_status())
-bar.update(done_parts() - bar.n)
-bar.close()
+    for _ in range(EVERY // 10):
+        if all(p.poll() is not None for p in procs):
+            break
+        time.sleep(10)
+    report(t0, start_parts)
 codes = [p.returncode for p in procs]
 print("exit codes:", codes)
 for shard in range({num_shards}):
@@ -114,7 +128,7 @@ for shard in range({num_shards}):
          "--shard", str(shard), "--num-shards", "{num_shards}", "--out-dir", OUT],
         env=env, stdout=log, stderr=subprocess.STDOUT))
 time.sleep(5)
-print([p.poll() for p in procs], "(None = running)")
+print([p.poll() for p in procs], "(None = running)", flush=True)
 """
     )
 
