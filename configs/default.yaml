@@ -15,8 +15,11 @@ splits:
   test_size: 500        # MATH-500 (all of it)
   transfer_size: 500    # GSM8K test subsample
   math_train_dataset: EleutherAI/hendrycks_math
+  math_train_revision: 21a5633873b6a120296cce3e2df9d5550074f4a3
   math500_dataset: HuggingFaceH4/MATH-500
+  math500_revision: 6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be
   gsm8k_dataset: openai/gsm8k
+  gsm8k_revision: 740312add88f781978c0658806c59bc2815b9866
 
 generation:
   model: Qwen/Qwen2.5-1.5B-Instruct

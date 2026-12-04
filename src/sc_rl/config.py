@@ -37,8 +37,11 @@ class SplitsConfig:
     test_size: int
     transfer_size: int
     math_train_dataset: str
+    math_train_revision: str
     math500_dataset: str
+    math500_revision: str
     gsm8k_dataset: str
+    gsm8k_revision: str
 
 
 @dataclass(frozen=True)
