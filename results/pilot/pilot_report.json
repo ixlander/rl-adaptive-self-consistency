@@ -1,0 +1,38 @@
+{
+  "frac_problems_all_correct": 0.2,
+  "frac_problems_none_correct": 0.24,
+  "gates": {
+    "0.35<=pass@1<=0.75": true,
+    "maj@8-pass@1>=3pp": true,
+    "valid_rate>=0.95": false
+  },
+  "majority_at_8": 0.64,
+  "majority_minus_pass1_pp": 12.0,
+  "mean_num_tokens": 518.3275,
+  "num_problems": 50,
+  "pass_at_1": 0.52,
+  "pass_at_1_by_level": {
+    "1": 0.75,
+    "2": 0.681,
+    "3": 0.568,
+    "4": 0.489,
+    "5": 0.35
+  },
+  "provenance": {
+    "git_commit": "f6bb9159d16b390b21ef03fc8135b345efa59e5d",
+    "packages": {
+      "gymnasium": "1.4.0",
+      "math-verify": "0.9.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "scipy": "1.18.1"
+    },
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.0",
+    "timestamp_utc": "2026-12-04T18:50:31+00:00"
+  },
+  "samples_per_problem": 8,
+  "truncated_rate": 0.06,
+  "valid_rate": 0.935
+}
