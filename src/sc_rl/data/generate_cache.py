@@ -294,7 +294,7 @@ def run(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/default.yaml")
-    parser.add_argument("--split", required=True)
+    parser.add_argument("--split", required=True, help="split name(s), comma-separated")
     parser.add_argument("--problems-dir", default="data/problems")
     parser.add_argument("--out-dir", default="data/cache/_partial")
     parser.add_argument("--backend", choices=["vllm", "hf"], default="vllm")
@@ -312,27 +312,32 @@ def main() -> None:
         from dataclasses import replace
 
         cfg = replace(cfg, model=args.model)
-    problems = read_problems(Path(args.problems_dir) / f"{args.split}.jsonl")
-    if args.limit:
-        problems = problems[: args.limit]
     gen: Generator = VLLMGenerator(cfg) if args.backend == "vllm" else HFGenerator(cfg)
-    meta_path = Path(args.out_dir) / args.split / f"gen_meta-shard{args.shard}.json"
-    meta_path.parent.mkdir(parents=True, exist_ok=True)
-    if not meta_path.exists():
-        meta: dict[str, Any] = {"generation": cfg.__dict__, "env": generation_env(args.backend)}
-        meta["n"] = args.n or cfg.pool_size
-        meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    run(
-        problems,
-        gen,
-        split=args.split,
-        out_dir=Path(args.out_dir),
-        n=args.n or cfg.pool_size,
-        seed=cfg.seed,
-        batch_problems=args.batch_problems or cfg.batch_problems,
-        shard=args.shard,
-        num_shards=args.num_shards,
-    )
+    # The model is loaded once; splits (comma-separated) are processed in order.
+    for split in args.split.split(","):
+        problems = read_problems(Path(args.problems_dir) / f"{split}.jsonl")
+        if args.limit:
+            problems = problems[: args.limit]
+        meta_path = Path(args.out_dir) / split / f"gen_meta-shard{args.shard}.json"
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        if not meta_path.exists():
+            meta: dict[str, Any] = {
+                "generation": cfg.__dict__,
+                "env": generation_env(args.backend),
+                "n": args.n or cfg.pool_size,
+            }
+            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        run(
+            problems,
+            gen,
+            split=split,
+            out_dir=Path(args.out_dir),
+            n=args.n or cfg.pool_size,
+            seed=cfg.seed,
+            batch_problems=args.batch_problems or cfg.batch_problems,
+            shard=args.shard,
+            num_shards=args.num_shards,
+        )
 
 
 if __name__ == "__main__":
