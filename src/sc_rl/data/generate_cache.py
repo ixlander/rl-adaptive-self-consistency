@@ -271,19 +271,26 @@ def run(
     num_shards: int = 1,
 ) -> int:
     """Generate all missing parts of this shard. Returns number of parts written."""
+    from tqdm import tqdm
+
     n_batches = (len(problems) + batch_problems - 1) // batch_problems
+    mine = [b for b in range(n_batches) if b % num_shards == shard]
+    todo = [b for b in mine if not part_path(out_dir, split, b).exists()]
     written = 0
-    for b in range(n_batches):
-        if b % num_shards != shard:
-            continue
-        path = part_path(out_dir, split, b)
-        if path.exists():
-            continue
+    bar = tqdm(
+        total=len(mine),
+        initial=len(mine) - len(todo),
+        desc=f"{split} shard {shard}",
+        unit="part",
+        mininterval=10,
+    )
+    for b in todo:
         batch = problems[b * batch_problems : (b + 1) * batch_problems]
         t0 = time.time()
         samples = generator.generate(batch, n, seed)
-        write_part(path, samples)
+        write_part(part_path(out_dir, split, b), samples)
         written += 1
+        bar.update(1)
         log.info(
             "%s batch %d/%d: %d samples in %.0fs",
             split,
@@ -292,7 +299,29 @@ def run(
             len(samples),
             time.time() - t0,
         )
+    bar.close()
     return written
+
+
+def ensure_gpu() -> dict[str, Any]:
+    """Fail fast if no CUDA GPU is visible (never silently generate on CPU)."""
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "No CUDA GPU visible to this process. On Kaggle set Accelerator = 'GPU T4 x2' "
+            "(not TPU / None); locally check CUDA_VISIBLE_DEVICES and the torch build. "
+            "Pass --allow-cpu only for debugging."
+        )
+    props = torch.cuda.get_device_properties(0)
+    info = {
+        "device": torch.cuda.get_device_name(0),
+        "memory_gb": round(props.total_memory / 1e9, 1),
+        "capability": f"{props.major}.{props.minor}",
+        "visible_devices": torch.cuda.device_count(),
+    }
+    log.info("using GPU: %s", info)
+    return info
 
 
 def main() -> None:
@@ -308,9 +337,12 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=None, help="override pool_size")
     parser.add_argument("--batch-problems", type=int, default=None)
     parser.add_argument("--model", default=None, help="override generation.model")
+    parser.add_argument("--allow-cpu", action="store_true", help="debug only: skip GPU check")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
+    if not args.allow_cpu:
+        ensure_gpu()
     cfg = load_config(args.config).generation
     if args.model:
         from dataclasses import replace

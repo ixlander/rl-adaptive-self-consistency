@@ -10,6 +10,8 @@ from pathlib import Path
 
 REPO = "https://github.com/ixlander/rl-adaptive-self-consistency.git"
 HERE = Path(__file__).resolve().parent
+#: Parts per split with batch_problems = 25: train 800, val 200, test 500, transfer 500.
+EXPECTED_PARTS = {"train": 32, "val": 8, "test": 20, "transfer": 20}
 
 
 def md(text: str) -> dict[str, object]:
@@ -26,6 +28,109 @@ def code(text: str) -> dict[str, object]:
     }
 
 
+INSTALL = code(
+    """
+# vLLM brings its own torch build (~5 min). T4 needs float16 (set in configs/default.yaml).
+!pip install -q vllm pyyaml tqdm
+!pip install -q -e . --no-deps
+!python -c "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__)"
+"""
+)
+
+
+def gpu_check(min_gpus: int) -> dict[str, object]:
+    return code(
+        f"""
+# Hard check: we must be on CUDA GPUs, not CPU/TPU. Stops the notebook otherwise.
+import torch
+assert torch.cuda.is_available(), "No CUDA GPU! Settings -> Accelerator -> GPU (not TPU/None)"
+n_gpu = torch.cuda.device_count()
+for i in range(n_gpu):
+    p = torch.cuda.get_device_properties(i)
+    print(f"GPU {{i}}: {{p.name}}, {{p.total_memory / 1e9:.1f}} GB, compute {{p.major}}.{{p.minor}}")
+assert n_gpu >= {min_gpus}, f"expected >= {min_gpus} GPUs, found {{n_gpu}}"
+"""
+    )
+
+
+SMOKE = code(
+    """
+# Smoke test (2 problems x 4 samples): must finish without errors, log must say "using GPU".
+!python -m sc_rl.data.generate_cache --split val --limit 2 --n 4 --batch-problems 2 \\
+    --out-dir /tmp/smoke 2>&1 | grep -E "using GPU|batch|Error|error" | head -20
+import glob, gzip, json
+rec = [json.loads(l) for f in glob.glob("/tmp/smoke/val/*.gz") for l in gzip.open(f, "rt")]
+assert len(rec) == 8, f"smoke test produced {len(rec)} samples, expected 8"
+print(rec[0]["num_tokens"], "tokens, logprob", round(rec[0]["cumulative_logprob"], 2),
+      rec[0]["finish_reason"])
+print(rec[0]["text"][-300:])
+"""
+)
+
+
+def monitor(num_shards: int) -> dict[str, object]:
+    return code(
+        f"""
+# Live progress: one bar over all parts + per-GPU utilisation (refreshes every 30 s).
+import subprocess, time
+from tqdm.auto import tqdm
+
+EXPECTED = {json.dumps(EXPECTED_PARTS)}
+def done_parts():
+    return sum(len(glob.glob(f"{{OUT}}/{{s}}/part-*.jsonl.gz")) for s in EXPECTED)
+def gpu_status():
+    q = subprocess.run(["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used",
+                        "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
+    return " | ".join(f"GPU{{i}} {{u.strip()}}% {{int(m) / 1024:.1f}}GB"
+                      for i, u, m in (l.split(",") for l in q.strip().splitlines()))
+
+bar = tqdm(total=sum(EXPECTED.values()), initial=done_parts(), unit="part", desc="generation")
+while any(p.poll() is None for p in procs):
+    time.sleep(30)
+    bar.update(done_parts() - bar.n)
+    bar.set_postfix_str(gpu_status())
+bar.update(done_parts() - bar.n)
+bar.close()
+codes = [p.returncode for p in procs]
+print("exit codes:", codes)
+for shard in range({num_shards}):
+    print(f"--- shard {{shard}} log tail ---")
+    print("".join(open(f"{{WORK}}/gen_shard{{shard}}.log").readlines()[-5:]))
+assert all(c == 0 for c in codes), "a generation process failed - see the log tail above"
+"""
+    )
+
+
+def launch(num_shards: int) -> dict[str, object]:
+    return code(
+        f"""
+# One background process per GPU; each loads the model once and walks all splits.
+procs = []
+for shard in range({num_shards}):
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(shard))
+    log = open(f"{{WORK}}/gen_shard{{shard}}.log", "a")
+    procs.append(subprocess.Popen(
+        [sys.executable, "-m", "sc_rl.data.generate_cache", "--split", SPLITS,
+         "--shard", str(shard), "--num-shards", "{num_shards}", "--out-dir", OUT],
+        env=env, stdout=log, stderr=subprocess.STDOUT))
+time.sleep(5)
+print([p.poll() for p in procs], "(None = running)")
+"""
+    )
+
+
+CHECK_AND_ZIP = code(
+    """
+import collections, shutil
+counts = collections.Counter(p.split("/")[-2] for p in glob.glob(f"{OUT}/*/part-*.jsonl.gz"))
+print(dict(counts), "expected", EXPECTED)
+assert all(counts[s] == n for s, n in EXPECTED.items()), "some parts are missing - re-run to resume"
+shutil.make_archive(f"{WORK}/partial", "zip", OUT)
+print(os.path.getsize(f"{WORK}/partial.zip") / 1e6, "MB ->", f"{WORK}/partial.zip")
+"""
+)
+
+
 def kaggle_cells() -> list[dict[str, object]]:
     return [
         md(
@@ -33,10 +138,10 @@ def kaggle_cells() -> list[dict[str, object]]:
 # Generate the LLM sample cache on Kaggle (2x T4)
 
 Generates `K = 32` samples per problem for the `train, val, test, transfer` splits with vLLM,
-one process per GPU (shards 0/1). Output parts are written to `/kaggle/working/partial` and the
-run is **resumable**: parts that exist are skipped.
+one process per GPU (shards 0/1). Output parts go to `/kaggle/working/partial`; the run is
+**resumable**: parts that exist are skipped.
 
-**Settings:** Accelerator = *GPU T4 x2*, Internet = *on*.
+**Settings:** Accelerator = **GPU T4 x2** (not TPU), Internet = **on**.
 Recommended: *Save Version -> Save & Run All (Commit)* so it runs in the background (12 h limit).
 
 **Resuming after a time-out:** add the previous version's output as an input dataset and set
@@ -53,7 +158,7 @@ for s in train val test transfer; do python -m sc_rl.data.build_cache --split $s
         code("!nvidia-smi"),
         code(
             f"""
-import os, shutil, subprocess, sys
+import glob, os, shutil, subprocess, sys, time
 REPO = "{REPO}"
 WORK = "/kaggle/working"
 OUT = f"{{WORK}}/partial"
@@ -65,69 +170,35 @@ if not os.path.exists(f"{{WORK}}/repo"):
 os.chdir(f"{{WORK}}/repo")
 if RESUME_FROM and os.path.isdir(RESUME_FROM):
     shutil.copytree(RESUME_FROM, OUT, dirs_exist_ok=True)
-print(subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout)
+print(subprocess.run(["git", "log", "-1", "--oneline"], capture_output=True, text=True).stdout)
 """
         ),
-        code(
-            """
-# vLLM brings its own torch build (~5 min). T4 needs float16 (set in configs/default.yaml).
-!pip install -q vllm pyyaml
-!pip install -q -e . --no-deps
-!python -c "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__)"
-"""
-        ),
-        md("### Smoke test (2 problems x 4 samples) — must finish without errors"),
-        code(
-            """
-!python -m sc_rl.data.generate_cache --split val --limit 2 --n 4 --batch-problems 2 \\
-    --out-dir /kaggle/working/smoke
-import gzip, json, glob
-rec = [json.loads(l) for f in glob.glob("/kaggle/working/smoke/val/*.gz") for l in gzip.open(f, "rt")]
-print(len(rec), rec[0]["num_tokens"], rec[0]["cumulative_logprob"], rec[0]["finish_reason"])
-print(rec[0]["text"][-300:])
-"""
-        ),
-        md("### Full generation: one process per GPU"),
-        code(
-            """
-procs = []
-for shard in (0, 1):
-    env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(shard))
-    log = open(f"{WORK}/gen_shard{shard}.log", "w")
-    procs.append(subprocess.Popen(
-        [sys.executable, "-m", "sc_rl.data.generate_cache", "--split", SPLITS,
-         "--shard", str(shard), "--num-shards", "2", "--out-dir", OUT],
-        env=env, stdout=log, stderr=subprocess.STDOUT))
-codes = [p.wait() for p in procs]
-print("exit codes:", codes)
-!tail -n 3 /kaggle/working/gen_shard0.log /kaggle/working/gen_shard1.log
-"""
-        ),
-        code(
-            """
-import collections
-counts = collections.Counter(p.split("/")[-2] for p in glob.glob(f"{OUT}/*/part-*.jsonl.gz"))
-print(counts)  # expected parts per split: train 32, val 8, test 20, transfer 20
-shutil.make_archive(f"{WORK}/partial", "zip", OUT)
-print(os.path.getsize(f"{WORK}/partial.zip") / 1e6, "MB")
-"""
-        ),
+        INSTALL,
+        gpu_check(2),
+        md("### Smoke test"),
+        SMOKE,
+        md("### Full generation: one process per GPU, with a live progress bar"),
+        launch(2),
+        monitor(2),
+        md("### Check completeness and zip for download"),
+        CHECK_AND_ZIP,
     ]
 
 
 def colab_cells() -> list[dict[str, object]]:
-    cells = kaggle_cells()
-    cells[0] = md(
-        """
+    return [
+        md(
+            """
 # Generate the LLM sample cache on Colab (single GPU)
 
-Same as the Kaggle notebook but with one process. Mount Google Drive so that the resumable
-`partial` folder survives disconnects.
+Same as the Kaggle notebook with one process. Google Drive is mounted so the resumable
+`partial` folder survives disconnects. Runtime -> Change runtime type -> **T4 GPU**.
 """
-    )
-    cells[2] = code(
-        f"""
-import os, shutil, subprocess, sys
+        ),
+        code("!nvidia-smi"),
+        code(
+            f"""
+import glob, os, shutil, subprocess, sys, time
 from google.colab import drive
 drive.mount("/content/drive")
 REPO = "{REPO}"
@@ -138,14 +209,17 @@ if not os.path.exists(f"{{WORK}}/repo"):
     subprocess.run(["git", "clone", "--depth", "1", REPO, f"{{WORK}}/repo"], check=True)
 os.chdir(f"{{WORK}}/repo")
 """
-    )
-    cells[5] = md("### Full generation")
-    cells[6] = code(
-        """
-!python -m sc_rl.data.generate_cache --split $SPLITS --out-dir $OUT
-"""
-    )
-    return cells
+        ),
+        INSTALL,
+        gpu_check(1),
+        md("### Smoke test"),
+        SMOKE,
+        md("### Full generation with a live progress bar"),
+        launch(1),
+        monitor(1),
+        md("### Check completeness and zip for download"),
+        CHECK_AND_ZIP,
+    ]
 
 
 def write(path: Path, cells: list[dict[str, object]]) -> None:
@@ -154,11 +228,12 @@ def write(path: Path, cells: list[dict[str, object]]) -> None:
         "metadata": {
             "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python"},
+            "accelerator": "GPU",
         },
         "nbformat": 4,
         "nbformat_minor": 5,
     }
-    path.write_text(json.dumps(nb, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(nb, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
