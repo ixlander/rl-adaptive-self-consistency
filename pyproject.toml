@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sc_rl"
+version = "0.1.0"
+description = "Learning when to stop sampling: adaptive self-consistency for LLM reasoning with Q-learning"
+authors = [{ name = "Maxim Abakarov" }]
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts", "demo"]
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "NPY"]
+ignore = [
+    "N803", # argument names like `N` follow report notation
+    "N806", # variable names like `K`, `N_max` follow report notation
+    "RUF001", "RUF002", "RUF003", # allow math symbols (λ, ε, ≥) in strings/comments
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = true
+warn_unreachable = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = ["math_verify.*", "scipy.*", "gymnasium.*", "vllm.*", "datasets.*", "transformers.*", "torch.*", "matplotlib.*", "tqdm.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m 'not slow'"
+markers = [
+    "slow: slower tests (convergence checks); run with `make test-all`",
+]
+
+[tool.coverage.run]
+source = ["sc_rl"]
+branch = true
+omit = ["*/data/generate_cache.py", "*/data/build_splits.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

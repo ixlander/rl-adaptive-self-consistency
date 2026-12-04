@@ -1,0 +1,12 @@
+# RL part (CPU only). Python 3.12. Exact pins for reproducibility.
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+scipy==1.18.1
+gymnasium==1.4.0
+matplotlib==3.11.2
+PyYAML==6.0.4
+tqdm==4.70.1
+streamlit==1.68.0
+math-verify[antlr4_13_2]==0.9.0
+pytest==9.2.0

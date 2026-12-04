@@ -1,0 +1,68 @@
+# Single source of truth for every hyperparameter that affects results.
+# Loaded into sc_rl.config.Config (unknown keys / wrong types -> error).
+
+paths:
+  splits_dir: data/splits
+  cache_dir: data/cache
+  results_dir: results
+  figures_dir: figures
+  tables_dir: tables
+
+splits:
+  seed: 42
+  train_size: 800
+  val_size: 200
+  test_size: 500        # MATH-500 (all of it)
+  transfer_size: 500    # GSM8K test subsample
+  math_train_dataset: EleutherAI/hendrycks_math
+  math500_dataset: HuggingFaceH4/MATH-500
+  gsm8k_dataset: openai/gsm8k
+
+generation:
+  model: Qwen/Qwen2.5-1.5B-Instruct
+  system_prompt: "Please reason step by step, and put your final answer within \\boxed{}."
+  pool_size: 32           # K samples per problem
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 1024
+  seed: 1234
+  max_model_len: 2048
+  gpu_memory_utilization: 0.85
+  dtype: float16
+  batch_problems: 25      # checkpoint granularity (problems per shard)
+
+env:
+  n_max: 16               # N_max
+  num_conf_bins: 3        # b in {0,1,2}; tertiles fitted on train pool
+  use_confidence: true    # false -> "votes-only" ablation (b == 0)
+
+qlearning:
+  episodes: 300000
+  alpha_schedule: visit   # visit: max(alpha_min, N(s,a)^-alpha_power); constant: alpha_const
+  alpha_power: 0.7
+  alpha_min: 0.01
+  alpha_const: 0.1
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_decay_frac: 0.6     # linear decay over the first 60% of episodes
+  log_every: 1000         # episodes per point of the train-return curve
+  eval_every: 10000       # greedy evaluation on val every N episodes
+  val_eval_permutations: 5
+
+experiment:
+  lambdas: [0.002, 0.005, 0.01, 0.02, 0.05]
+  seeds: [0, 1, 2, 3, 4]
+  eval_seed: 10000
+  eval_permutations: 20   # R fixed permutations per test/transfer problem
+  bootstrap_resamples: 2000
+  bootstrap_seed: 2024
+  dp_rollouts_per_problem: 200
+
+baselines:
+  fixed_k: [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]
+  ratio_tau: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  ratio_n_min: [1, 2, 3]
+  asc_conf: [0.8, 0.9, 0.95, 0.99]
+  esc_window: [2, 3, 4, 5]
+  random_p: [0.1, 0.3, 0.5]
+  tuning_permutations: 20
