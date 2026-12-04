@@ -1,0 +1,223 @@
+"""Answer extraction, correctness checking and clustering of equivalent answers.
+
+Pipeline for one generated solution (report §Data):
+
+1. take the content of the **last** ``\\boxed{...}`` (balanced braces); none -> invalid;
+2. correctness: ``math_verify.verify(parse(gold), parse(pred))`` (GSM8K: numeric match first);
+3. voting key: inside one problem, answers that are equivalent are merged with union-find;
+   the cluster key is the normalized string of its earliest member (canonical representative).
+
+``math_verify`` timeouts are disabled (they rely on ``signal.alarm``/multiprocessing, which is
+platform dependent); instead, very long answers skip symbolic comparison entirely.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any, Literal
+
+from math_verify import parse, verify
+
+Domain = Literal["math", "gsm8k"]
+
+#: Answers longer than this are compared only as normalized strings (guards sympy hangs).
+MAX_SYMBOLIC_LEN = 200
+
+_BOX_TOKENS = ("\\boxed", "\\fbox")
+
+logging.getLogger("math_verify").setLevel(logging.ERROR)
+
+
+def last_boxed(text: str | None) -> str | None:
+    """Content of the last ``\\boxed{...}`` / ``\\fbox{...}`` in ``text`` (balanced braces).
+
+    Also accepts the brace-less form ``\\boxed 5``. Returns ``None`` if there is no
+    complete box or its content is empty.
+    """
+    if not text:
+        return None
+    start = max(text.rfind(tok) for tok in _BOX_TOKENS)
+    while start >= 0:
+        content = _box_content_at(text, start)
+        if content is not None:
+            return content
+        # Unbalanced last box (e.g. truncated generation): try the previous one.
+        start = max(text.rfind(tok, 0, start) for tok in _BOX_TOKENS)
+    return None
+
+
+def _box_content_at(text: str, start: int) -> str | None:
+    tok = "\\boxed" if text.startswith("\\boxed", start) else "\\fbox"
+    i = start + len(tok)
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            ch = text[j]
+            if ch == "{" and (j == 0 or text[j - 1] != "\\"):
+                depth += 1
+            elif ch == "}" and (j == 0 or text[j - 1] != "\\"):
+                depth -= 1
+                if depth == 0:
+                    content = text[i + 1 : j].strip()
+                    return content or None
+        return None
+    if i < len(text) and text[i] == " ":
+        m = re.match(r"\s+([^\s$]+)", text[i:])
+        return m.group(1) if m else None
+    return None
+
+
+_NORM_SUBS: tuple[tuple[str, str], ...] = (
+    (r"\\left|\\right", ""),
+    (r"\\[,;:! ]", ""),
+    (r"\\(d|t)frac", r"\\frac"),
+    (r"\\text\{\s*\}", ""),
+    (r"\s+", ""),
+    (r"\.$", ""),
+    (r"^\$+|\$+$", ""),
+    (r"\.$", ""),
+)
+
+
+def normalize_str(ans: str) -> str:
+    """Cheap canonical string form: drop spacing commands, ``\\left/\\right``, whitespace,
+    surrounding ``$`` and a trailing period; ``\\dfrac``/``\\tfrac`` -> ``\\frac``."""
+    s = ans
+    for pat, rep in _NORM_SUBS:
+        s = re.sub(pat, rep, s)
+    return s
+
+
+@lru_cache(maxsize=200_000)
+def _parse_cached(ans: str) -> tuple[Any, ...]:
+    if len(ans) > MAX_SYMBOLIC_LEN:
+        return ()
+    try:
+        return tuple(parse(f"${ans}$", parsing_timeout=None))
+    except Exception:  # pragma: no cover - math_verify swallows most errors itself
+        return ()
+
+
+def _mv_verify(gold: str, pred: str) -> bool:
+    pg, pp = _parse_cached(gold), _parse_cached(pred)
+    if not pg or not pp:
+        return False
+    try:
+        return bool(verify(list(pg), list(pp), timeout_seconds=None))
+    except Exception:  # pragma: no cover
+        return False
+
+
+_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def numeric_value(ans: str) -> float | None:
+    """Parse a plain number from an answer (GSM8K style), ignoring ``$``, commas, ``%``,
+    ``\\text{...}`` units and a trailing period. Returns ``None`` if ambiguous."""
+    s = re.sub(r"\\text\{[^}]*\}", "", ans)
+    s = re.sub(r"\\[$%]|[$%]|\\!|,|\s", "", s)
+    s = s.rstrip(".")
+    m = re.fullmatch(r"\\frac\{(-?\d+)\}\{(\d+)\}", s)
+    if m and int(m.group(2)) != 0:
+        return int(m.group(1)) / int(m.group(2))
+    if _NUM_RE.fullmatch(s):
+        return float(s)
+    return None
+
+
+def _numeric_equal(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-6 * max(1.0, abs(a), abs(b))
+
+
+def is_correct(gold: str, pred: str | None, domain: Domain = "math") -> bool:
+    """Whether ``pred`` (extracted boxed content) matches ``gold``."""
+    if pred is None:
+        return False
+    if normalize_str(gold) == normalize_str(pred):
+        return True
+    if domain == "gsm8k":
+        g, p = numeric_value(gold), numeric_value(pred)
+        if g is not None and p is not None:
+            return _numeric_equal(g, p)
+    return _mv_verify(gold, pred)
+
+
+def answers_equivalent(a: str, b: str, domain: Domain = "math") -> bool:
+    """Symmetric equivalence used for vote clustering."""
+    if normalize_str(a) == normalize_str(b):
+        return True
+    if domain == "gsm8k":
+        x, y = numeric_value(a), numeric_value(b)
+        if x is not None and y is not None:
+            return _numeric_equal(x, y)
+    return _mv_verify(a, b) or _mv_verify(b, a)
+
+
+@dataclass
+class _UnionFind:
+    parent: list[int] = field(default_factory=list)
+
+    def add(self) -> int:
+        self.parent.append(len(self.parent))
+        return len(self.parent) - 1
+
+    def find(self, i: int) -> int:
+        while self.parent[i] != i:
+            self.parent[i] = self.parent[self.parent[i]]
+            i = self.parent[i]
+        return i
+
+    def union(self, i: int, j: int) -> None:
+        ri, rj = self.find(i), self.find(j)
+        if ri != rj:
+            # Keep the smaller index (earlier first appearance) as root -> deterministic.
+            lo, hi = min(ri, rj), max(ri, rj)
+            self.parent[hi] = lo
+
+
+def cluster_answers(answers: Sequence[str | None], domain: Domain = "math") -> list[str | None]:
+    """Map each answer to the key of its equivalence cluster (``None`` stays ``None``).
+
+    Answers are first grouped by :func:`normalize_str`; groups are then merged with
+    union-find over pairwise :func:`answers_equivalent`. The key of a cluster is the
+    normalized string of its member that appears first in ``answers``. Deterministic:
+    depends only on the order of ``answers``.
+    """
+    group_of_norm: dict[str, int] = {}
+    group_norms: list[str] = []
+    group_raws: list[str] = []
+    uf = _UnionFind()
+    for ans in answers:
+        if ans is None:
+            continue
+        norm = normalize_str(ans)
+        if norm not in group_of_norm:
+            group_of_norm[norm] = uf.add()
+            group_norms.append(norm)
+            group_raws.append(ans)
+    n = len(group_norms)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if uf.find(i) != uf.find(j) and answers_equivalent(
+                group_raws[i], group_raws[j], domain
+            ):
+                uf.union(i, j)
+    out: list[str | None] = []
+    for ans in answers:
+        if ans is None:
+            out.append(None)
+        else:
+            root = uf.find(group_of_norm[normalize_str(ans)])
+            out.append(group_norms[root])
+    return out
+
+
+def gsm8k_gold(answer_field: str) -> str:
+    """Gold answer of a GSM8K item: the number after ``####``."""
+    if "####" not in answer_field:
+        raise ValueError("GSM8K answer field has no '####' marker")
+    return answer_field.split("####")[-1].strip().replace(",", "")
