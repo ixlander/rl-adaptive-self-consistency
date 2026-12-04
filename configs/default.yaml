@@ -27,9 +27,9 @@ generation:
   pool_size: 32           # K samples per problem
   temperature: 0.7
   top_p: 0.95
-  max_tokens: 1024
+  max_tokens: 2048        # raised from 1024 after the pilot (see docs/DECISIONS.md)
   seed: 1234
-  max_model_len: 2048
+  max_model_len: 2560
   gpu_memory_utilization: 0.85
   dtype: float16
   batch_problems: 25      # checkpoint granularity (problems per shard)

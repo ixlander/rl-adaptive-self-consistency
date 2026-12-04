@@ -29,3 +29,9 @@ Format: date — decision — reason.
 - **2026-12-04** — The Kaggle notebook installs the current vLLM (no pin); the exact version is
   recorded in `data/cache/*_meta.json`. — T4 support differs between vLLM releases; a smoke test
   runs before the full generation. Generation is not bit-reproducible anyway; the cache is.
+- **2026-12-04** — `generation.max_tokens` raised from 1024 to 2048 (`max_model_len` 2048 -> 2560)
+  after the pilot. — Pilot (50 MATH-train problems x 8, `results/pilot/pilot_report.json`):
+  valid-extraction rate 93.5% < 95% gate; 24 of 26 invalid samples were truncations at 1024
+  tokens, concentrated on 11 hard problems (2 ended without `\boxed{}`). pass@1 = 0.520 and
+  majority@8 - pass@1 = +12.0 pp passed. Decision by the author: raise the limit rather than
+  loosen the parser. Expected generation cost +15-25% (only long answers get longer).
