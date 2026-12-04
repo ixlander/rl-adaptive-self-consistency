@@ -64,6 +64,8 @@ class EnvConfig:
     n_max: int
     num_conf_bins: int
     use_confidence: bool
+    conf_fit_seed: int
+    conf_fit_perms: int
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,17 @@ class ExperimentConfig:
     bootstrap_resamples: int
     bootstrap_seed: int
     dp_rollouts_per_problem: int
+    run_sarsa: bool
+    run_transfer: bool
+
+
+@dataclass(frozen=True)
+class SensitivityConfig:
+    lam: float
+    eps_decay_fracs: list[float]
+    episodes: list[int]
+    n_max_values: list[int]
+    constant_alpha: bool
 
 
 @dataclass(frozen=True)
@@ -112,6 +125,7 @@ class Config:
     qlearning: QLearningConfig
     experiment: ExperimentConfig
     baselines: BaselinesConfig
+    sensitivity: SensitivityConfig
     source: str = field(default="<dict>", compare=False)
 
     def validate(self) -> None:

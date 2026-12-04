@@ -38,6 +38,8 @@ env:
   n_max: 16               # N_max
   num_conf_bins: 3        # b in {0,1,2}; tertiles fitted on train pool
   use_confidence: true    # false -> "votes-only" ablation (b == 0)
+  conf_fit_seed: 777      # RNG for the train rollouts used to fit the confidence tertiles
+  conf_fit_perms: 20      # permutations per train problem for that fit
 
 qlearning:
   episodes: 300000
@@ -60,6 +62,15 @@ experiment:
   bootstrap_resamples: 2000
   bootstrap_seed: 2024
   dp_rollouts_per_problem: 200
+  run_sarsa: true         # E8
+  run_transfer: true      # E5
+
+sensitivity:              # E7: one λ, votes+conf, all seeds; one factor changed at a time
+  lam: 0.01
+  eps_decay_fracs: [0.3, 0.9]
+  episodes: [30000, 100000, 1000000]
+  n_max_values: [8]
+  constant_alpha: true
 
 baselines:
   fixed_k: [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]
