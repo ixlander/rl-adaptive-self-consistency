@@ -1,0 +1,31 @@
+{
+  "estimated_full_pilot_2048": {
+    "mean_num_tokens": 529.5525,
+    "pass_at_1": 0.54,
+    "truncated_rate": 0.0,
+    "valid_rate": 0.995
+  },
+  "gate_valid_rate>=0.95": true,
+  "long_problems": {
+    "n": 11,
+    "truncated_1024": 0.2727272727272727,
+    "truncated_2048": 0.0,
+    "valid_1024": 0.7159090909090909,
+    "valid_2048": 0.9886363636363636
+  },
+  "note": "11 pilot problems with truncations at 1024 tokens regenerated with max_tokens=2048; full-pilot numbers estimated by replacing those problems",
+  "provenance": {
+    "git_commit": "bab2f04579d3d2b741a6790bd5eac3a7c2a9d10e",
+    "packages": {
+      "gymnasium": "1.4.0",
+      "math-verify": "0.9.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "scipy": "1.18.1"
+    },
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.0",
+    "timestamp_utc": "2026-12-04T19:04:58+00:00"
+  }
+}

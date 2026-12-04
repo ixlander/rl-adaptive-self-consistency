@@ -35,3 +35,5 @@ Format: date — decision — reason.
   tokens, concentrated on 11 hard problems (2 ended without `\boxed{}`). pass@1 = 0.520 and
   majority@8 - pass@1 = +12.0 pp passed. Decision by the author: raise the limit rather than
   loosen the parser. Expected generation cost +15-25% (only long answers get longer).
+  Verified on the 11 affected problems (`results/pilot/pilot_2048_check.json`): truncation 0%,
+  estimated pilot valid rate 99.5%, mean length 530 tokens (was 518) -> gate passed.
