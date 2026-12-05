@@ -45,7 +45,7 @@ def fig_pareto(
         front = pareto_front(pts)
         ax.plot(*zip(*front, strict=True), markersize=4, linewidth=1.5, alpha=0.9, **style(fam))
     grouped = group_runs(runs)
-    for tag, key in (("votes_conf", "rl"), ("votes_only", "rl_votes")):
+    for tag, key in (("votes_conf", "rl"), ("votes_only", "rl_votes"), ("double_q", "double_q")):
         lams = sorted(lam for t, lam in grouped if t == tag)
         if not lams:
             continue
@@ -60,7 +60,7 @@ def fig_pareto(
             color=st["color"],
             marker=st["marker"],
             linestyle=st["linestyle"],
-            linewidth=2 if key == "rl" else 1.2,
+            linewidth=2 if key in ("rl", "double_q") else 1.2,
             capsize=2,
             label=st["label"],
             zorder=5,

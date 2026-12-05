@@ -40,7 +40,7 @@ SERIES: dict[str, tuple[str, str, str, str]] = {
     "esc": ("ESC", PALETTE["magenta"], "P", "--"),
     "dp": ("DP-optimal (reference)", PALETTE["green"], "X", "none"),
     "oracle": ("Oracle (upper bound)", NEUTRAL, "*", "none"),
-    "sarsa": ("SARSA", PALETTE["red"], "h", "-"),
+    "double_q": ("Double Q-learning (votes+conf)", PALETTE["red"], "h", "-"),
 }
 
 

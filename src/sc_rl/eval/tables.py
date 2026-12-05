@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,20 @@ FAMILY_NAMES = {
     "esc": "ESC",
     "random": "Random stop",
 }
-VARIANT_NAMES = {"votes_conf": "Q-learning (votes+conf)", "votes_only": "Q-learning (votes only)"}
+VARIANT_NAMES = {
+    "votes_conf": "Q-learning (votes+conf)",
+    "votes_only": "Q-learning (votes only)",
+    "double_q": "Double Q-learning (votes+conf)",
+}
+#: State variant behind each RL tag (Double Q uses the votes+conf state).
+TAG_VARIANT = {"votes_conf": "votes_conf", "votes_only": "votes_only", "double_q": "votes_conf"}
+
+
+def rl_groups(results_dir: Path) -> dict[tuple[str, float], list[RLRun]]:
+    """Main Q-learning runs plus Double Q-learning runs (tagged ``double_q``)."""
+    runs = load_rl_runs(results_dir, "main")
+    runs += [replace(r, tag="double_q") for r in load_rl_runs(results_dir, "double_q")]
+    return group_runs(runs)
 
 
 def _fmt(ms: tuple[float, float] | float, digits: int = 3) -> str:
@@ -47,7 +61,7 @@ def rl_summary(runs: list[RLRun], split: str) -> dict[str, tuple[float, float]]:
 def main_table(results_dir: Path, split: str = "test", n_max: int = 16) -> pd.DataFrame:
     """T1: method x λ -> accuracy, n̄, J (RL: mean ± std over seeds; others deterministic)."""
     base = load_baselines(results_dir, n_max)
-    grouped = group_runs(load_rl_runs(results_dir, "main"))
+    grouped = rl_groups(results_dir)
     dp = load_dp(results_dir)
     lams = sorted({lam for _, lam in grouped})
     rows: list[dict[str, Any]] = []
@@ -135,7 +149,7 @@ def bootstrap_table(
     The best baseline per λ is the tuned family with the highest **train** J (no test peeking).
     """
     base = load_baselines(results_dir, n_max)
-    grouped = group_runs(load_rl_runs(results_dir, "main"))
+    grouped = rl_groups(results_dir)
     rows = []
     for (tag, lam), runs in grouped.items():
         if tag != variant:
@@ -148,6 +162,7 @@ def bootstrap_table(
         ci = paired_bootstrap(j_rl - j_base, resamples, make_rng(seed))
         rows.append(
             {
+                "method": VARIANT_NAMES[variant],
                 "lambda": lam,
                 "baseline": f"{FAMILY_NAMES[fam]} [{_params(tuned[fam]['params'])}]",
                 "J_rl": float(j_rl.mean()),
@@ -164,9 +179,10 @@ def bootstrap_table(
 def dp_gap_table(results_dir: Path, split: str = "test") -> pd.DataFrame:
     """E4: J of Q-learning vs DP and fraction of frequently visited states with equal action."""
     dp = load_dp(results_dir)
-    grouped = group_runs(load_rl_runs(results_dir, "main"))
+    grouped = rl_groups(results_dir)
     rows = []
-    for (variant, lam), runs in grouped.items():
+    for (tag, lam), runs in grouped.items():
+        variant = TAG_VARIANT[tag]
         if (variant, lam) not in dp:
             continue
         d = dp[(variant, lam)]
@@ -186,7 +202,7 @@ def dp_gap_table(results_dir: Path, split: str = "test") -> pd.DataFrame:
         jq = mean_std([r.metric(split, "J") for r in runs])
         rows.append(
             {
-                "variant": variant,
+                "method": tag,
                 "lambda": lam,
                 "J_q_mean": jq.mean,
                 "J_q_std": jq.std,

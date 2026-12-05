@@ -174,7 +174,7 @@ def train(
                 block_returns = []
             if val_traj is not None and (done % cfg.eval_every == 0 or done == total):
                 qa = np.asarray(q).reshape(-1, 2)
-                r = evaluate(_Table(greedy_stop_table(qa, space)), val_traj, num_bins)
+                r = evaluate(StopTable(greedy_stop_table(qa, space)), val_traj, num_bins)
                 res.val_episodes.append(done)
                 res.val_objective.append(r.objective(lam))
                 res.val_accuracy.append(r.accuracy)
@@ -186,7 +186,7 @@ def train(
 
 
 @dataclass(frozen=True)
-class _Table:
+class StopTable:
     table: np.ndarray
 
     def stop_table(self, n_max: int, num_bins: int) -> np.ndarray:
