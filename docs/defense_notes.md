@@ -3,6 +3,18 @@
 Short answers to the questions most likely to come up. Numbers come from `tables/` and
 `results/`; the report has the full picture.
 
+## Key numbers (memorize these)
+- Data: Qwen2.5-1.5B-Instruct, 2000 problems x 32 samples; MATH-500 pass@1 0.515, SC@16 0.680
+  (+16.5 pp from voting); oracle 0.743 at 1.85 samples.
+- λ = 0.002: Q-learning 0.677 accuracy with 10.6 samples (SC@16: 0.680 with 16) -> 34% fewer.
+- λ = 0.01: Q-learning 0.667 with 6.9 samples -> 92% of the SC@16 gain, 57% fewer samples.
+- vs tuned Adaptive-Consistency: −0.005 J for λ ≤ 0.01 (significant); +0.026 J at λ = 0.02
+  against the train-selected baseline (CI [0.018, 0.034]); tie at λ = 0.05.
+- Gap to DP optimum: ≈0.005 J; Q(SAMPLE) overestimated by +0.007 (maximization bias).
+- Double Q: under-samples instead; matches DP better at λ ≥ 0.01, worse at λ = 0.002.
+- Confidence bin: no measurable gain (votes-only ≈ votes+conf).
+- 5 seeds, std of J ≤ 0.004; 140 runs ≈ 60 min on a laptop CPU; 163 tests, 96% coverage.
+
 ## 1. Why RL and not a classifier or a contextual bandit?
 - The decision is **sequential**: after every sample we decide again, and each SAMPLE changes
   the state (the votes). A classifier would make one decision from a fixed input; a contextual
@@ -67,12 +79,21 @@ Read the heat map at fixed n: STOP when the leader is clearly ahead (c1 high, c2
 when the vote is split. As n grows, the margin needed to stop shrinks (more samples already
 paid for, less to gain). Higher confidence bin b → stops earlier with the same votes.
 
-## 11. What if RL ≈ the tuned heuristic?
-That is an honest outcome. Adaptive-Consistency and the ratio rule use the same vote counts, so
-on this small state space they can be near-optimal. RL's value is that it reaches the
-DP-optimal rule for any λ **without hand-designing** the rule or its threshold, and it can use
-extra signals (the confidence bin) that the heuristics ignore. The paired bootstrap (T2) says
-whether the difference is statistically meaningful.
+## 11. Why does RL lose to Adaptive-Consistency at small λ?
+- It is a real, significant effect (≈0.005 J, T2). ASC's Beta rule is almost exactly the DP-optimal
+  rule on this state abstraction (its J is within 0.001 of DP for λ ≤ 0.01), so there is nothing
+  left to win there — only to lose through estimation error.
+- The error has a known cause: **maximization bias**. The target `max_a' Q(s',a')` takes the max
+  over noisy estimates, so Q(SAMPLE) is overestimated (+0.007 measured against Monte-Carlo
+  returns on train). When one sample costs only 0.002–0.01, that bias is worth 1–3 extra samples,
+  and the agent over-samples (10.6 vs DP 9.2 samples at λ = 0.002).
+- We checked the alternative (non-Markov state abstraction → selection effect): ruled out,
+  difference ≈ −0.001.
+- Double Q-learning removes the upward bias but introduces the known downward one: it
+  under-samples. Average gap to DP is the same; it helps at λ = 0.01–0.02, hurts at λ = 0.002.
+- Where heuristics' discrete thresholds cannot express the right stopping point (λ = 0.02),
+  RL wins clearly (+0.026 J). RL's value: one procedure gives a near-optimal rule for any λ,
+  with no hand-designed rule or threshold.
 
 ## 12. Limitations
 One generator model and one task family (math with checkable answers); a finite pool of 32
