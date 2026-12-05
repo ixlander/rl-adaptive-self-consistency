@@ -1,0 +1,62 @@
+{
+  "generation": [
+    {
+      "env": {
+        "backend": "vllm",
+        "date_utc": "2026-12-04T22:23:49Z",
+        "gpu": "Tesla T4",
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "torch": "2.14.0",
+        "transformers": "5.20.2",
+        "vllm": "0.34.0"
+      },
+      "generation": {
+        "batch_problems": 25,
+        "dtype": "float16",
+        "gpu_memory_utilization": 0.85,
+        "max_model_len": 2560,
+        "max_tokens": 2048,
+        "model": "Qwen/Qwen2.5-1.5B-Instruct",
+        "pool_size": 32,
+        "seed": 1234,
+        "system_prompt": "Please reason step by step, and put your final answer within \\boxed{}.",
+        "temperature": 0.7,
+        "top_p": 0.95
+      },
+      "n": 32
+    },
+    {
+      "env": {
+        "backend": "vllm",
+        "date_utc": "2026-12-04T22:24:15Z",
+        "gpu": "Tesla T4",
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "torch": "2.14.0",
+        "transformers": "5.20.2",
+        "vllm": "0.34.0"
+      },
+      "generation": {
+        "batch_problems": 25,
+        "dtype": "float16",
+        "gpu_memory_utilization": 0.85,
+        "max_model_len": 2560,
+        "max_tokens": 2048,
+        "model": "Qwen/Qwen2.5-1.5B-Instruct",
+        "pool_size": 32,
+        "seed": 1234,
+        "system_prompt": "Please reason step by step, and put your final answer within \\boxed{}.",
+        "temperature": 0.7,
+        "top_p": 0.95
+      },
+      "n": 32
+    }
+  ],
+  "num_problems": 800,
+  "num_samples": 25600,
+  "parquet_sha256": "f92d4eed79564198cfa2d6c2d6fe09e8a9c568a4973876d18a818cce7db8f6be",
+  "pass_at_1": 0.5530078125,
+  "pool_size": 32,
+  "split": "train",
+  "truncated_rate": 0.0234765625,
+  "valid_rate": 0.96578125
+}
