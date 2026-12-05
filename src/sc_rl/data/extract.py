@@ -216,6 +216,30 @@ def cluster_answers(answers: Sequence[str | None], domain: Domain = "math") -> l
     return out
 
 
+_LAST_NUMBER_RE = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
+
+
+def last_number(text: str | None) -> str | None:
+    """Last number in ``text`` (``1,234`` and decimals kept), or ``None``."""
+    if not text:
+        return None
+    found = _LAST_NUMBER_RE.findall(text)
+    return found[-1] if found else None
+
+
+def extract_answer(text: str | None, domain: Domain = "math") -> str | None:
+    """Final answer of a generated solution.
+
+    MATH: content of the last ``\\boxed{}`` (strict). GSM8K: the same, falling back to the last
+    number in the text when there is no box — the standard "flexible-extract" rule for GSM8K,
+    because the model often ends word problems with "The answer is 18." (docs/DECISIONS.md).
+    """
+    boxed = last_boxed(text)
+    if boxed is not None or domain != "gsm8k":
+        return boxed
+    return last_number(text)
+
+
 def gsm8k_gold(answer_field: str) -> str:
     """Gold answer of a GSM8K item: the number after ``####``."""
     if "####" not in answer_field:

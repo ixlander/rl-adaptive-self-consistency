@@ -27,7 +27,7 @@ from typing import Any
 import pandas as pd
 from tqdm import tqdm
 
-from sc_rl.data.extract import Domain, cluster_answers, is_correct, last_boxed
+from sc_rl.data.extract import Domain, cluster_answers, extract_answer, is_correct
 from sc_rl.data.generate_cache import Sample, read_parts
 from sc_rl.data.problems import Problem, read_problems
 from sc_rl.utils.io import sha256_file
@@ -53,7 +53,7 @@ CACHE_COLUMNS: tuple[str, ...] = (
 def problem_rows(problem: Problem, samples: Sequence[Sample], split: str) -> list[dict[str, Any]]:
     """Cache rows for one problem (samples must be sorted by ``sample_idx``)."""
     domain: Domain = "gsm8k" if problem.domain == "gsm8k" else "math"
-    raws = [last_boxed(s.text) for s in samples]
+    raws = [extract_answer(s.text, domain) for s in samples]
     keys = cluster_answers(raws, domain)
     key_correct: dict[str, bool] = {}
     for raw, key in zip(raws, keys, strict=True):

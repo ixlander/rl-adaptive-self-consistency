@@ -34,3 +34,5 @@ results/_scratch/
 # Local project plan (not part of the submission repo)
 CLAUDE.md
 results/pilot/raw/
+kaggle_out/
+kaggle_nb/

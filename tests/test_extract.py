@@ -126,3 +126,21 @@ def test_cluster_gsm8k_numeric() -> None:
 
 def test_cluster_all_invalid() -> None:
     assert cluster_answers([None, None]) == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("text", "domain", "expected"),
+    [
+        (r"so \boxed{18}", "gsm8k", "18"),
+        ("She makes 9 * $2 = $18 every day. The answer is 18.", "gsm8k", "18"),
+        ("Total: 1,234 apples.", "gsm8k", "1,234"),
+        ("It costs -3.5 dollars", "gsm8k", "-3.5"),
+        ("no numbers at all", "gsm8k", None),
+        ("The answer is 18.", "math", None),  # MATH stays strict: \boxed only
+        (r"x = 3 and \boxed{4}", "math", "4"),
+    ],
+)
+def test_extract_answer(text: str, domain: str, expected: str | None) -> None:
+    from sc_rl.data.extract import extract_answer
+
+    assert extract_answer(text, domain) == expected  # type: ignore[arg-type]

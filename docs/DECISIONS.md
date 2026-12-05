@@ -37,3 +37,13 @@ Format: date — decision — reason.
   loosen the parser. Expected generation cost +15-25% (only long answers get longer).
   Verified on the 11 affected problems (`results/pilot/pilot_2048_check.json`): truncation 0%,
   estimated pilot valid rate 99.5%, mean length 530 tokens (was 518) -> gate passed.
+- **2026-12-05** — GSM8K (transfer split) answer extraction: last `\boxed{}`, else the **last
+  number in the text** (lm-eval-harness "flexible-extract"). MATH splits stay strict (`\boxed{}`
+  only). — On GSM8K the model ignores the `\boxed{}` instruction in ~18% of samples and ends with
+  "The answer is 18."; strict extraction gave 81.4% valid / pass@1 0.590, the fallback gives
+  100% valid / pass@1 0.701 (close to the reported Qwen2.5-1.5B-Instruct GSM8K accuracy). The
+  transfer experiment should measure how the stopping policy carries over, not formatting
+  failures. Decision by the author.
+- **2026-12-05** — The full cache comes from the second Kaggle run (commit `b3b6e12`, vLLM 0.34.0,
+  2x T4, `max_tokens=2048`, 2 h 59 min, both shards exit 0). The first run (same settings,
+  earlier commit without progress logging) also completed and is not used.
