@@ -1,0 +1,11 @@
+method,lambda,baseline,J_rl,J_baseline,delta_J,ci_lo,ci_hi,p_le_0
+Q-learning (votes+conf),0.002,Adaptive-Consistency (Beta) [conf=0.9],0.81466,0.823246,-0.008586,-0.010826,-0.006498,1.0
+Q-learning (votes+conf),0.005,Adaptive-Consistency (Beta) [conf=0.8],0.797366,0.80291,-0.005544,-0.009089,-0.00206,0.9975
+Q-learning (votes+conf),0.01,Adaptive-Consistency (Beta) [conf=0.8],0.77243,0.78202,-0.00959,-0.013026,-0.00633,1.0
+Q-learning (votes+conf),0.02,Fixed-k SC [k=3],0.737841,0.7061,0.031741,0.025253,0.038244,0.0
+Q-learning (votes+conf),0.05,Adaptive-Consistency (Beta) [conf=0.5],0.666718,0.6555,0.011218,0.003174,0.019489,0.0035
+Double Q-learning (votes+conf),0.002,Adaptive-Consistency (Beta) [conf=0.9],0.81198,0.823246,-0.011266,-0.016826,-0.006165,1.0
+Double Q-learning (votes+conf),0.005,Adaptive-Consistency (Beta) [conf=0.8],0.795268,0.80291,-0.007642,-0.012206,-0.00338,0.9995
+Double Q-learning (votes+conf),0.01,Adaptive-Consistency (Beta) [conf=0.8],0.772464,0.78202,-0.009556,-0.014681,-0.004741,1.0
+Double Q-learning (votes+conf),0.02,Fixed-k SC [k=3],0.739496,0.7061,0.033396,0.02787,0.039059,0.0
+Double Q-learning (votes+conf),0.05,Adaptive-Consistency (Beta) [conf=0.5],0.666244,0.6555,0.010744,0.002829,0.01878,0.0055

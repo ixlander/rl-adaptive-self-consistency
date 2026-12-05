@@ -1,0 +1,9 @@
+python 3.12.0
+platform Windows-11-10.0.26300-SP0
+cpu AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD
+gymnasium==1.4.0
+math-verify==0.9.0
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+scipy==1.18.1
