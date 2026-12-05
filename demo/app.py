@@ -96,8 +96,15 @@ with right:
         f"**State** s = (n={s['n']}, c₁={s['c1']}, c₂={s['c2']}, b={s['b']})  \n"
         f"Q(s, STOP) = `{q_stop:.4f}` · Q(s, SAMPLE) = `{q_sample:.4f}`"
     )
-    decision = "STOP" if t >= ep.stop["agent"] else "SAMPLE"
-    st.markdown(f"**Agent decision:** {'🛑 ' if decision == 'STOP' else '➕ '}{decision}")
+    if t < ep.stop["agent"]:
+        st.markdown("**Agent decision:** ➕ SAMPLE")
+    elif t == ep.stop["agent"]:
+        st.markdown("**Agent decision:** 🛑 STOP")
+    else:
+        st.markdown(
+            f"**Agent:** already stopped at n={ep.n_stop('agent')} "
+            "(the baselines keep sampling on the same order)"
+        )
 
     st.markdown("#### Same sample order, three stopping rules")
     rows = []
@@ -112,10 +119,10 @@ with right:
                 "method": label,
                 "status": f"stopped at n={ep.n_stop(method)}" if done else "sampling…",
                 "result": ("✅ correct" if ep.correct(method) else "❌ wrong") if done else "",
-                "calls saved vs SC@16": 16 - ep.n_stop(method) if done else "",
+                "calls saved vs SC@16": str(16 - ep.n_stop(method)) if done else "",
             }
         )
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 if auto and t < t_end:
     time.sleep(0.8)

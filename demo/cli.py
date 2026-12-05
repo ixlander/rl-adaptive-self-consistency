@@ -31,7 +31,8 @@ def main() -> None:
         st = state_at(ep, t)
         mark = "ok " if s["correct"] else ("BAD" if s["answer"] is not None else "inv")
         q_stop, q_sample = ep.q[t]
-        decision = "STOP" if t >= ep.stop["agent"] else "SAMPLE"
+        stop_t = ep.stop["agent"]
+        decision = "SAMPLE" if t < stop_t else ("STOP" if t == stop_t else "(stopped)")
         print(
             f"n={st['n']:2d} answer={str(s['answer'])[:24]:24s} [{mark}] "
             f"s=({st['n']},{st['c1']},{st['c2']},{st['b']}) "
