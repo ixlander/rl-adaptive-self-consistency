@@ -41,7 +41,8 @@ def test_epsilon_schedule(qcfg: QLearningConfig) -> None:
 def test_step_size(qcfg: QLearningConfig) -> None:
     assert step_size(1, qcfg) == 1.0
     assert step_size(10, qcfg) == pytest.approx(10**-0.7)
-    assert step_size(10**6, qcfg) == 0.01
+    assert step_size(10**6, replace(qcfg, alpha_min=0.01)) == 0.01
+    assert step_size(10**6, replace(qcfg, alpha_min=0.0)) == pytest.approx(10**-4.2)
     assert step_size(5, replace(qcfg, alpha_schedule="constant")) == 0.1
 
 

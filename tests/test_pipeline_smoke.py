@@ -27,7 +27,9 @@ def small_config(cfg: Config, tmp: Path) -> Config:
         lambdas=[0.01, 0.1], seeds=[0, 1], eval_permutations=4, dp_rollouts_per_problem=50
     )
     raw["baselines"].update(fixed_k=[1, 2, 4, 6], tuning_permutations=4)
-    raw["sensitivity"].update(eps_decay_fracs=[0.3], episodes=[1000], n_max_values=[4])
+    raw["sensitivity"].update(
+        eps_decay_fracs=[0.3], episodes=[1000], alpha_min_values=[0.01], n_max_values=[4]
+    )
     return config_from_dict(raw)
 
 
@@ -64,7 +66,7 @@ def test_full_pipeline_writes_expected_files(ctx: Context) -> None:
     assert set(base["tuned"]["lambda=0.01"]) == {"fixed_k", "ratio", "asc", "esc", "random"}
     assert (res / "baselines" / "n_max=4.json").exists()
     sens = {p.name for p in (res / "sensitivity").iterdir()}
-    assert sens == {"alpha_constant", "eps_decay=0.3", "episodes=1000", "n_max=4"}
+    assert sens == {"alpha_constant", "eps_decay=0.3", "episodes=1000", "alpha_min=0.01", "n_max=4"}
     assert len(list((res / "sarsa").rglob("seed=*.json"))) == 4
 
 

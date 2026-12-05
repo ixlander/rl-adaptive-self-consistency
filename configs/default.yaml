@@ -42,16 +42,16 @@ env:
   conf_fit_perms: 20      # permutations per train problem for that fit
 
 qlearning:
-  episodes: 300000
+  episodes: 1000000       # chosen on val (docs/DECISIONS.md)
   alpha_schedule: visit   # visit: max(alpha_min, N(s,a)^-alpha_power); constant: alpha_const
   alpha_power: 0.7
-  alpha_min: 0.01
+  alpha_min: 0.0          # pure N^-0.7 (Robbins-Monro); 0.01 floor kept as an E7 variant
   alpha_const: 0.1
   eps_start: 1.0
   eps_end: 0.05
   eps_decay_frac: 0.6     # linear decay over the first 60% of episodes
-  log_every: 1000         # episodes per point of the train-return curve
-  eval_every: 10000       # greedy evaluation on val every N episodes
+  log_every: 5000         # episodes per point of the train-return curve
+  eval_every: 25000       # greedy evaluation on val every N episodes
   val_eval_permutations: 5
 
 experiment:
@@ -68,7 +68,8 @@ experiment:
 sensitivity:              # E7: one λ, votes+conf, all seeds; one factor changed at a time
   lam: 0.01
   eps_decay_fracs: [0.3, 0.9]
-  episodes: [30000, 100000, 1000000]
+  episodes: [100000, 300000, 3000000]
+  alpha_min_values: [0.01]  # the floor from the original plan
   n_max_values: [8]
   constant_alpha: true
 

@@ -47,3 +47,12 @@ Format: date — decision — reason.
 - **2026-12-05** — The full cache comes from the second Kaggle run (commit `b3b6e12`, vLLM 0.34.0,
   2x T4, `max_tokens=2048`, 2 h 59 min, both shards exit 0). The first run (same settings,
   earlier commit without progress logging) also completed and is not used.
+- **2026-12-05** — Q-learning defaults changed on the **val** split (test untouched):
+  `episodes` 3e5 -> 1e6 and `alpha_min` 0.01 -> 0 (pure `alpha = N(s,a)^-0.7`). — Criterion: gap
+  `J(DP) - J(Q)` on val, mean over 5 λ x seeds {0,1}: 0.0106 (plan default), 0.0107 (1e6),
+  0.0086 (3e6), 0.0100 (1e6, N^-0.6), 0.0041 (1e6, floor 0.002), 0.0059 (3e5, no floor),
+  **0.0037 (1e6, no floor)**, 0.0030 (1e6, floor 0.0005). The 0.01 floor keeps the step size
+  constant in frequently visited states, so Q-values keep a noise of order sqrt(α/2)·σ ≈ 0.035,
+  larger than the λ-scale differences Q(STOP) − Q(SAMPLE) the policy is decided by; it also
+  violates Robbins–Monro (Σα² < ∞), which the pure schedule satisfies. The plan's 0.01 floor is
+  kept as a sensitivity variant (E7). Sensitivity episode grid updated to {1e5, 3e5, 3e6}.

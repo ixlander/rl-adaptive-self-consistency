@@ -120,6 +120,8 @@ def run_sensitivity(ctx: Context) -> None:
     for e in s.episodes:
         every = max(1, e // 30)
         runs.append((f"episodes={e}", replace(base, episodes=e, eval_every=every), None))
+    for a in s.alpha_min_values:
+        runs.append((f"alpha_min={a:g}", replace(base, alpha_min=a), None))
     for n in s.n_max_values:
         runs.append((f"n_max={n}", base, n))
     for tag, qcfg, n_max in runs:

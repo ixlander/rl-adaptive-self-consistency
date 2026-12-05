@@ -101,6 +101,7 @@ class SensitivityConfig:
     lam: float
     eps_decay_fracs: list[float]
     episodes: list[int]
+    alpha_min_values: list[float]
     n_max_values: list[int]
     constant_alpha: bool
 
