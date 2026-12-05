@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "test": {
+      "majority@16>pass@1": true,
+      "majority_curve_increasing_on_average": true,
+      "valid_rate>=0.95": true
+    },
+    "train": {
+      "majority@16>pass@1": true,
+      "majority_curve_increasing_on_average": true,
+      "valid_rate>=0.95": true
+    },
+    "transfer": {
+      "majority@16>pass@1": true,
+      "majority_curve_increasing_on_average": true,
+      "valid_rate>=0.95": true
+    },
+    "val": {
+      "majority@16>pass@1": true,
+      "majority_curve_increasing_on_average": true,
+      "valid_rate>=0.95": true
+    }
+  },
+  "conf_edges": [
+    -0.11579106836039794,
+    -0.08235401572356298
+  ]
+}

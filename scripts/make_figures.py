@@ -134,6 +134,11 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
         acc = np.mean([r.per_problem("test")[0] for r in rs], axis=0)
         n = np.mean([r.per_problem("test")[1] for r in rs], axis=0)
         series["rl"] = (acc, n)
+    dq = [r for r in double if r.lam == mid]
+    if dq:
+        acc = np.mean([r.per_problem("test")[0] for r in dq], axis=0)
+        n = np.mean([r.per_problem("test")[1] for r in dq], axis=0)
+        series["double_q"] = (acc, n)
     for fam in ("fixed_k", "asc", "esc"):
         t = base["tuned"][lam_key(mid)][fam]["test"]
         series[fam] = (np.asarray(t["per_problem_accuracy"]), np.asarray(t["per_problem_mean_n"]))
