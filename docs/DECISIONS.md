@@ -63,3 +63,16 @@ Format: date — decision — reason.
   Equal tuning effort (CLAUDE.md §15.1) requires the baseline to be able to express early stops.
   Noticed while inspecting the first baseline run; the first run's RL results were discarded and
   everything was re-run with the final config.
+- **2026-12-05** — **Double Q-learning added** as an extra method (not part of the original plan).
+  — After the first full run, Q-learning trailed the DP optimum by ~0.005 J at small λ and always
+  sampled more than DP. Diagnosis on **train** (no test data): visit-weighted
+  `Q(s,SAMPLE) − MC value of (SAMPLE, then follow π)` ≈ +0.007 for λ ≤ 0.01 (maximization bias,
+  Sutton & Barto §6.7); a selection effect from a non-Markov state abstraction was checked and
+  ruled out (P(correct | s, reached under π) − p̂(s) ≈ −0.001). Double Q-learning was the
+  textbook fix; its episode budget was chosen on **val** (gap to DP, seeds {0,1}): Q-learning 1e6
+  0.0037; Double Q 1e6 0.0020; **Double Q 2e6 0.0010**. Double Q under-samples instead
+  (n̄ − n̄_DP ≈ −3 at λ = 0.002), the known underestimation bias of the double estimator. The
+  pre-registered Q-learning remains the main method; Double Q is reported as a separate row,
+  clearly marked as added after the diagnosis. Decision by the author.
+- **2026-12-05** — All experiments re-run from scratch once with the final config (single commit
+  in the provenance of every result file).
