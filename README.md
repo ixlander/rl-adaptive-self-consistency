@@ -14,7 +14,26 @@ It is compared with fixed-k self-consistency, Adaptive-Consistency (Aggarwal et 
 (Li et al., 2024), a ratio threshold, a DP-optimal reference and an oracle.
 
 <!-- RESULTS:BEGIN -->
-*Results are filled in from `tables/` after `make reproduce` (see the report).*
+![Accuracy vs compute on MATH-500](figures/F1_pareto_test.png)
+
+**Main results (MATH-500, 5 seeds; full table: [`tables/main_table.md`](tables/main_table.md),
+report: [`report/report.pdf`](report/report.pdf)).**
+
+| λ (cost per sample) | Q-learning: accuracy / n̄ / J | Best tuned heuristic (J) | DP optimum (J) | SC@16 accuracy |
+|---|---|---|---|---|
+| 0.002 | 0.677 / 10.6 / 0.656 | Adaptive-Consistency 0.661 | 0.661 | 0.680 |
+| 0.01 | 0.667 / 6.9 / 0.598 | Adaptive-Consistency 0.604 | 0.605 | 0.680 |
+| 0.02 | 0.641 / 4.2 / **0.557** | Adaptive-Consistency 0.540 | 0.563 | 0.680 |
+| 0.05 | 0.568 / 1.7 / **0.481** | Adaptive-Consistency 0.479 | 0.481 | 0.680 |
+
+- Q-learning matches SC@16 accuracy (0.677 vs 0.680) with **34% fewer samples**, and keeps 92% of
+  the SC@16 gain with 57% fewer samples at λ = 0.01.
+- It stays within ≈0.005 J of a dynamic-programming optimum on the same state abstraction and
+  beats fixed-k self-consistency at every cost.
+- It beats all tuned heuristics at λ = 0.02 (+0.026 J, 95% CI [0.018, 0.034]) but trails tuned
+  Adaptive-Consistency by ≈0.005 J for λ ≤ 0.01 — traced to maximization bias; Double Q-learning
+  flips the bias (see the report, §7.3).
+- The policy transfers from MATH to GSM8K without retraining (same ranking against baselines).
 <!-- RESULTS:END -->
 
 ## Quickstart (CPU only, no GPU needed)
@@ -65,7 +84,7 @@ generation on GPU is not bit-for-bit deterministic**; everything downstream of i
 | `scripts/` | `run_experiments.py`, `make_figures.py`, `run_pilot.py` |
 | `results/`, `figures/`, `tables/` | saved results (JSON + Q-tables), figures (PNG/PDF), tables (CSV/MD) |
 | `demo/` | Streamlit app and text CLI |
-| `report/` | the report |
+| `report/` | `report.md`, `report.pdf` (build: `python report/build_pdf.py`) |
 | `docs/DECISIONS.md` | every deviation from the original plan, with reasons |
 | `tests/` | unit, property-based (hypothesis), convergence, smoke and reproducibility tests |
 
