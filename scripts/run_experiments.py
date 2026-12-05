@@ -17,10 +17,10 @@ from sc_rl.config import load_config
 from sc_rl.eval.data_stats import pool_stats, sanity_checks
 from sc_rl.experiments.context import Context
 from sc_rl.experiments.reference import run_baselines, run_dp
-from sc_rl.experiments.rl import run_main, run_sarsa, run_sensitivity
+from sc_rl.experiments.rl import run_double_q, run_main, run_sarsa, run_sensitivity
 from sc_rl.utils.io import package_versions, write_json
 
-STEPS = ("data", "baselines", "main", "dp", "sarsa", "sensitivity")
+STEPS = ("data", "baselines", "main", "dp", "sarsa", "double_q", "sensitivity")
 log = logging.getLogger("experiments")
 
 
@@ -66,6 +66,7 @@ def main() -> None:
         "main": run_main,
         "dp": run_dp,
         "sarsa": run_sarsa if cfg.experiment.run_sarsa else None,
+        "double_q": run_double_q if cfg.experiment.run_double_q else None,
         "sensitivity": run_sensitivity,
     }
     for name in args.only.split(","):

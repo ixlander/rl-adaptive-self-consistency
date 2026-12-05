@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal
 
+from sc_rl.agents.double_q import train_double_q
 from sc_rl.agents.q_learning import Method, save_q, train
 from sc_rl.config import QLearningConfig
 from sc_rl.eval.evaluate import evaluate
@@ -22,7 +23,7 @@ def run_rl(
     lam: float,
     seed: int,
     *,
-    method: Method = "q_learning",
+    method: Method | Literal["double_q"] = "q_learning",
     qcfg: QLearningConfig | None = None,
     n_max: int | None = None,
     tag: str | None = None,
@@ -40,16 +41,21 @@ def run_rl(
     nb = ctx.num_bins(variant)
     val = ctx.trajectories("val", variant, n_max) if "val" in ctx.pools else None
     t0 = time.time()
-    res = train(
-        ctx.pools["train"],
-        lam,
-        qcfg,
-        n_max=n_max,
-        conf_edges=edges,
-        seed=seed,
-        method=method,
-        val_traj=val,
-    )
+    if method == "double_q":
+        res = train_double_q(
+            ctx.pools["train"], lam, qcfg, n_max=n_max, conf_edges=edges, seed=seed, val_traj=val
+        )
+    else:
+        res = train(
+            ctx.pools["train"],
+            lam,
+            qcfg,
+            n_max=n_max,
+            conf_edges=edges,
+            seed=seed,
+            method=method,
+            val_traj=val,
+        )
     runtime = time.time() - t0
     evals: dict[str, dict[str, Any]] = {
         split: result_block(evaluate(res, ctx.trajectories(split, variant, n_max), nb), lam)
@@ -106,6 +112,14 @@ def run_sarsa(ctx: Context) -> None:
     for lam in ctx.cfg.experiment.lambdas:
         for seed in ctx.cfg.experiment.seeds:
             run_rl(ctx, "sarsa", "votes_conf", lam, seed, method="sarsa")
+
+
+def run_double_q(ctx: Context) -> None:
+    """Double Q-learning (added after the DP-gap diagnosis of maximization bias)."""
+    qcfg = replace(ctx.cfg.qlearning, episodes=ctx.cfg.experiment.double_q_episodes)
+    for lam in ctx.cfg.experiment.lambdas:
+        for seed in ctx.cfg.experiment.seeds:
+            run_rl(ctx, "double_q", "votes_conf", lam, seed, method="double_q", qcfg=qcfg)
 
 
 def run_sensitivity(ctx: Context) -> None:

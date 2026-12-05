@@ -93,6 +93,8 @@ class ExperimentConfig:
     bootstrap_seed: int
     dp_rollouts_per_problem: int
     run_sarsa: bool
+    run_double_q: bool
+    double_q_episodes: int
     run_transfer: bool
 
 

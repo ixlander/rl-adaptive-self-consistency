@@ -12,7 +12,7 @@ import pytest
 from sc_rl.config import Config, config_from_dict, config_to_dict
 from sc_rl.experiments.context import Context
 from sc_rl.experiments.reference import run_baselines, run_dp
-from sc_rl.experiments.rl import run_main, run_sarsa, run_sensitivity
+from sc_rl.experiments.rl import run_double_q, run_main, run_sarsa, run_sensitivity
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -24,7 +24,11 @@ def small_config(cfg: Config, tmp: Path) -> Config:
     raw["generation"].update(pool_size=8)
     raw["qlearning"].update(episodes=3000, log_every=500, eval_every=1000)
     raw["experiment"].update(
-        lambdas=[0.01, 0.1], seeds=[0, 1], eval_permutations=4, dp_rollouts_per_problem=50
+        lambdas=[0.01, 0.1],
+        seeds=[0, 1],
+        eval_permutations=4,
+        dp_rollouts_per_problem=50,
+        double_q_episodes=3000,
     )
     raw["baselines"].update(fixed_k=[1, 2, 4, 6], tuning_permutations=4)
     raw["sensitivity"].update(
@@ -48,8 +52,10 @@ def test_full_pipeline_writes_expected_files(ctx: Context) -> None:
     run_main(ctx)
     run_dp(ctx)
     run_sarsa(ctx)
+    run_double_q(ctx)
     run_sensitivity(ctx)
     run_baselines(ctx, n_max=4)
+    assert len(list((ctx.results_dir / "double_q").rglob("seed=*.json"))) == 4
     res = ctx.results_dir
     for variant in ("votes_conf", "votes_only"):
         for lam in ("0.01", "0.1"):
@@ -106,6 +112,7 @@ def test_figures_and_tables_from_results(ctx: Context, tmp_path: Path) -> None:
     run_main(ctx)
     run_dp(ctx)
     run_sarsa(ctx)
+    run_double_q(ctx)
     run_sensitivity(ctx)
     cfg_path = tmp_path / "cfg.yaml"
     cfg_path.write_text(yaml.safe_dump(config_to_dict(ctx.cfg)), encoding="utf-8")

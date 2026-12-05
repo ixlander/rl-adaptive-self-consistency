@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import argparse
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from sc_rl.config import load_config
 from sc_rl.eval.results_io import (
@@ -39,6 +41,7 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
     style.apply()
     tables.mkdir(parents=True, exist_ok=True)
     main = load_rl_runs(results, "main")
+    double = [replace(r, tag="double_q") for r in load_rl_runs(results, "double_q")]
     lams = sorted({r.lam for r in main})
     splits = ["test"] + (["transfer"] if main and "transfer" in main[0].payload["eval"] else [])
 
@@ -48,12 +51,19 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
         suffix = "" if split == "test" else f"_{split}"
         main_table_csv(df).to_csv(tables / f"main_table{suffix}.csv", index=False)
         (tables / f"main_table{suffix}.md").write_text(main_table_markdown(df), encoding="utf-8")
-        bt = bootstrap_table(
-            results,
-            split,
-            cfg.experiment.bootstrap_resamples,
-            cfg.experiment.bootstrap_seed,
-            n_max=cfg.env.n_max,
+        bt = pd.concat(
+            [
+                bootstrap_table(
+                    results,
+                    split,
+                    cfg.experiment.bootstrap_resamples,
+                    cfg.experiment.bootstrap_seed,
+                    variant=v,
+                    n_max=cfg.env.n_max,
+                )
+                for v in ("votes_conf", "double_q")
+            ],
+            ignore_index=True,
         )
         bt.round(6).to_csv(tables / f"bootstrap{suffix}.csv", index=False)
         (tables / f"bootstrap{suffix}.md").write_text(
@@ -74,7 +84,7 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
     # ---------------------------------------------------------------- figures
     viz.fig_pareto(
         results,
-        main,
+        main + double,
         "test",
         figs,
         "F1_pareto_test",
@@ -84,7 +94,7 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
     if "transfer" in splits:
         viz.fig_pareto(
             results,
-            main,
+            main + double,
             "transfer",
             figs,
             "F6_pareto_transfer",
@@ -156,8 +166,6 @@ def build(results: Path, figs: Path, tables: Path, cfg_path: str) -> None:
                 }
             )
         viz.fig_sensitivity(rows, figs)
-        import pandas as pd
-
         pd.DataFrame(rows).round(6).to_csv(tables / "sensitivity.csv", index=False)
         (tables / "sensitivity.md").write_text(
             pd.DataFrame(rows).round(4).to_markdown(index=False) + "\n", encoding="utf-8"

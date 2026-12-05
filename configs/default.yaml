@@ -63,6 +63,8 @@ experiment:
   bootstrap_seed: 2024
   dp_rollouts_per_problem: 200
   run_sarsa: true         # E8
+  run_double_q: true      # added after the DP-gap diagnosis (DECISIONS.md)
+  double_q_episodes: 1000000
   run_transfer: true      # E5
 
 sensitivity:              # E7: one λ, votes+conf, all seeds; one factor changed at a time
