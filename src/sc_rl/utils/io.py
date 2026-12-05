@@ -90,7 +90,7 @@ def write_json(path: str | Path, obj: Any, *, force: bool = False) -> Path:
         raise FileExistsError(f"{path} exists; pass force=True to overwrite")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as fh:
+    with tmp.open("w", encoding="utf-8", newline="\n") as fh:
         json.dump(obj, fh, indent=2, sort_keys=True, ensure_ascii=False)
         fh.write("\n")
     tmp.replace(path)

@@ -46,7 +46,9 @@ def write_env_info(results_dir: Path) -> None:
     lines += [f"cpu {platform.processor()}"]
     lines += [f"{k}=={v}" for k, v in sorted(package_versions().items())]
     results_dir.mkdir(parents=True, exist_ok=True)
-    (results_dir / "env_info.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (results_dir / "env_info.txt").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def main() -> None:

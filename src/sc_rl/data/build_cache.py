@@ -106,7 +106,7 @@ def build_rows(
 
 
 def write_texts(path: Path, samples: Sequence[Sample]) -> None:
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
+    with gzip.open(path, "wt", encoding="utf-8", newline="\n") as fh:
         for s in sorted(samples, key=lambda s: (s.problem_id, s.sample_idx)):
             rec = {"problem_id": s.problem_id, "sample_idx": s.sample_idx, "text": s.text}
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -144,7 +144,7 @@ def build_split_cache(
         write_texts(texts, samples)
         meta["texts_sha256"] = sha256_file(texts)
     (cache_dir / f"{split}_meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
     return meta
 

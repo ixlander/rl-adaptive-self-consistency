@@ -200,7 +200,7 @@ def build(cfg: Config, out_root: Path, raw_dir: Path) -> dict[str, object]:
             "revision": revision,
             "ids": [p.problem_id for p in problems],
         }
-        ids_path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+        ids_path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8", newline="\n")
 
     return {
         "math_train_usable": len(math_train),

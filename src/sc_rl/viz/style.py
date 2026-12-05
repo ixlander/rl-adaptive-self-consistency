@@ -80,10 +80,10 @@ def style(key: str) -> dict[str, Any]:
 
 
 def save(fig: Any, out_dir: Path, name: str) -> list[Path]:
-    """Save as PNG (200 dpi) and PDF."""
+    """Save as PNG (200 dpi) and PDF, without timestamps so the files are reproducible."""
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = [out_dir / f"{name}.png", out_dir / f"{name}.pdf"]
     fig.savefig(paths[0], dpi=200)
-    fig.savefig(paths[1])
+    fig.savefig(paths[1], metadata={"CreationDate": None})
     plt.close(fig)
     return paths

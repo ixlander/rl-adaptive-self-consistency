@@ -362,7 +362,7 @@ def main() -> None:
                 "env": generation_env(args.backend),
                 "n": args.n or cfg.pool_size,
             }
-            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8", newline="\n")
         run(
             problems,
             gen,
