@@ -56,3 +56,10 @@ Format: date — decision — reason.
   larger than the λ-scale differences Q(STOP) − Q(SAMPLE) the policy is decided by; it also
   violates Robbins–Monro (Σα² < ∞), which the pure schedule satisfies. The plan's 0.01 floor is
   kept as a sensitivity variant (E7). Sensitivity episode grid updated to {1e5, 3e5, 3e6}.
+- **2026-12-05** — Adaptive-Consistency grid extended from C ∈ {0.8, 0.9, 0.95, 0.99} to
+  {0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 0.95, 0.99}. — With one vote P(p1 > p2) = 0.75 < 0.8, so the
+  original grid could never stop before n = 4–6; at large λ the train-tuned ASC was stuck at
+  n̄ ≈ 6.4 (e.g. train-tuned C = 0.8 for λ ∈ {0.005 … 0.05}), far worse than even fixed-k = 1.
+  Equal tuning effort (CLAUDE.md §15.1) requires the baseline to be able to express early stops.
+  Noticed while inspecting the first baseline run; the first run's RL results were discarded and
+  everything was re-run with the final config.
