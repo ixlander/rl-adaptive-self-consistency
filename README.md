@@ -105,9 +105,8 @@ generation on GPU is not bit-for-bit deterministic**; everything downstream of i
 
 ## AI-use statement
 
-AI assistants (Claude, Anthropic) were used for: brainstorming and scoping the project idea,
-drafting the project plan, assisting with code implementation and debugging, and editing the
-report text. All experimental design decisions were reviewed by the author; all code was read,
+AI assistants (Claude, Anthropic) were used for: scoping the project idea, assisting with code
+implementation, debugging, and editing the report text. All experimental design decisions were reviewed by the author; all code was read,
 run, and verified by the author; all reported numbers are produced by the submitted code from
 the saved results. The author takes full responsibility for the content.
 
