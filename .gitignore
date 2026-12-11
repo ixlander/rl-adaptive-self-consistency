@@ -40,3 +40,4 @@ report/report.html
 kaggle_out_model2/
 data/cache/model2/texts_test.jsonl.gz
 results/build_model2.log
+dist/

@@ -34,6 +34,12 @@ report: [`report/report.pdf`](report/report.pdf)).**
   Adaptive-Consistency by ≈0.005 J for λ ≤ 0.01 — traced to maximization bias; Double Q-learning
   flips the bias (see the report, §7.3).
 - The policy transfers from MATH to GSM8K without retraining (same ranking against baselines).
+- **Bonus — another LLM:** applied unchanged to Phi-4-mini-instruct (a different model family),
+  the vote-count policy keeps its ranking (+0.033 J vs the best baseline at λ = 0.02); the
+  log-prob confidence feature does not transfer between models (report §7.9, F9, T3).
+
+**Submission package:** see [`SUBMISSION.md`](SUBMISSION.md) — where each required item is.
+**Demo video:** see `SUBMISSION.md` (recorded backup of the live demo).
 <!-- RESULTS:END -->
 
 ## Quickstart (CPU only, no GPU needed)
@@ -45,7 +51,8 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt && pip install -e . --no-deps
 make test                            # fast test suite (< 1 min)
-make reproduce                       # experiments + figures + tables from the committed cache
+make figures                         # tables + figures from the committed results (~1 min)
+make reproduce                       # re-run ALL experiments from scratch + figures (~65 min CPU)
 make demo                            # Streamlit demo (offline), or: make demo-cli
 ```
 
