@@ -400,7 +400,7 @@ make reproduce     # experiments + figures + tables from the committed cache (~6
   requirements.txt` and `make reproduce` (64 min on a laptop CPU) produced `tables/` identical
   bit-for-bit to the committed ones, and every figure (PNG and PDF) byte-identical.
 * Every result file stores the full config, seed, git commit, Python and package versions.
-* Code quality: ruff, mypy (strict), 162 tests (unit, hypothesis property tests, convergence to
+* Code quality: ruff, mypy (strict), 166 tests (unit, hypothesis property tests, convergence to
   DP, end-to-end smoke, golden reproducibility), GitHub Actions CI.
 
 ## 11. AI-use statement

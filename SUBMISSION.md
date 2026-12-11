@@ -34,7 +34,7 @@ git clone https://github.com/ixlander/rl-adaptive-self-consistency.git
 cd rl-adaptive-self-consistency
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt && pip install -e . --no-deps
-make test        # 160 tests, < 1 min
+make test        # 163 fast tests, < 1 min (make test-all: 166)
 make figures     # rebuild tables/ and figures/ from results/ (~1 min)
 make reproduce   # recompute every experiment from the committed LLM cache (~65 min)
 make demo        # interactive demo (Streamlit), offline; text version: make demo-cli
