@@ -90,3 +90,10 @@ Format: date — decision — reason.
   Phi-4-mini often answers with long multivariate expressions (e.g. precalculus/1082) on which
   sympy did not terminate; the guarded comparisons affect only wrong answers' vote grouping
   in practice.
+- **2026-12-11** — Git history rewritten to remove two personal files (a demo narration script and
+  defense notes) that should not be part of the submission. Only commits from `14d281a` onwards
+  changed; the generation commits recorded in the cache meta (`b3b6e12`, `df02a6d`) are
+  unchanged. Commit hashes stored in result provenance map as follows:
+  `74eefb1` -> `15373be` (all main experiment results), `940880c` -> `0184ae0` (bonus E10
+  results), `3132ee5` -> `40ff398` (Kaggle generation of the Phi-4-mini cache). The content of
+  every other file in those commits is identical.
