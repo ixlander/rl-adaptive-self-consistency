@@ -51,7 +51,7 @@ make demo        # interactive demo (Streamlit), offline; text version: make dem
 
 ## Demo (for the live defense and the recorded backup)
 
-`make demo` opens the app. Script (~2–3 min):
+`make demo` opens the app. Full narration with timings: [`docs/demo_script.md`](docs/demo_script.md). Outline (~3 min):
 
 1. **What it is (20 s).** The LLM answers the same question several times; after every answer
    the RL agent decides *sample again* or *stop and answer*; each extra sample costs λ.
