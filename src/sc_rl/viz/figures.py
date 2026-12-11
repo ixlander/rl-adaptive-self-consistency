@@ -288,3 +288,54 @@ def fig_sensitivity(rows: list[dict[str, Any]], out: Path) -> None:
 
 
 __all__ = ["fig_pareto", "lam_key", "pareto_front"]
+
+
+def fig_pareto_payload(payload: dict[str, Any], out: Path, name: str, title: str) -> None:
+    """F9 (bonus E10): Pareto plot on the second model from a cross-model payload."""
+    fig, ax = plt.subplots(figsize=(8.2, 4.6))
+    for fam in ("fixed_k", "ratio", "asc", "esc"):
+        pts = [
+            (v["test"]["mean_n"], v["test"]["accuracy"])
+            for v in payload["grid"].values()
+            if v["family"] == fam
+        ]
+        front = pareto_front(pts)
+        ax.plot(*zip(*front, strict=True), markersize=4, linewidth=1.5, alpha=0.9, **style(fam))
+    series = (
+        (payload["q_learning"]["votes_conf"], "rl"),
+        (payload["q_learning"]["votes_only"], "rl_votes"),
+        (payload["double_q"], "double_q"),
+    )
+    for blocks, key in series:
+        lams = sorted(blocks, key=lambda k: float(k.split("=")[1]))
+        if not lams:
+            continue
+        acc = np.array([[b["accuracy"] for b in blocks[lk]] for lk in lams])
+        n = np.array([[b["mean_n"] for b in blocks[lk]] for lk in lams])
+        st = style(key)
+        ax.errorbar(
+            n.mean(1),
+            acc.mean(1),
+            xerr=n.std(1, ddof=1),
+            yerr=acc.std(1, ddof=1),
+            color=st["color"],
+            marker=st["marker"],
+            linestyle=st["linestyle"],
+            linewidth=2 if key in ("rl", "double_q") else 1.2,
+            capsize=2,
+            label=st["label"],
+            zorder=5,
+        )
+    dpts = sorted(
+        (b["mean_n"], b["accuracy"]) for b in payload["dp"].get("votes_conf", {}).values()
+    )
+    if dpts:
+        ax.plot(*zip(*dpts, strict=True), markersize=7, zorder=6, **style("dp"))
+    o = payload["oracle"]["test"]
+    ax.plot([o["mean_n"]], [o["accuracy"]], markersize=11, **style("oracle"))
+    ax.set_xlabel("Mean samples per question at stop, n̄")
+    ax.set_ylabel("Accuracy (majority answer at stop)")
+    ax.set_title(title)
+    ax.set_xlim(left=0.5)
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5))
+    save(fig, out, name)
