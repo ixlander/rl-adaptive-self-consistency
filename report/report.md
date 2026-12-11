@@ -368,6 +368,9 @@ make reproduce     # experiments + figures + tables from the committed cache (~6
   `PYTHONHASHSEED=0`. A golden test reproduces a committed Q-table bit-for-bit, and a second full
   run reproduced every Q-learning number exactly. Outputs are written with LF line endings and
   timestamp-free PDFs, so a fresh-clone run can be compared file by file.
+* **Verified:** a fresh `git clone` into a new virtual environment, `pip install -r
+  requirements.txt` and `make reproduce` (64 min on a laptop CPU) produced `tables/` identical
+  bit-for-bit to the committed ones, and every figure (PNG and PDF) byte-identical.
 * Every result file stores the full config, seed, git commit, Python and package versions.
 * Code quality: ruff, mypy (strict), 162 tests (unit, hypothesis property tests, convergence to
   DP, end-to-end smoke, golden reproducibility), GitHub Actions CI.

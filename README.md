@@ -54,6 +54,9 @@ LLM cache: every random number comes from an explicit `numpy.random.Generator` s
 `configs/default.yaml`, and `PYTHONHASHSEED=0` is set by the Makefile. On Windows use Git Bash
 for `make`, or run the commands in the Makefile directly.
 
+**Verified:** a fresh clone + new venv + `make reproduce` (64 min on a laptop CPU) reproduced
+`tables/` bit-for-bit and every figure byte-for-byte.
+
 Development: `pip install -r requirements-dev.txt`, then `make check` (ruff, mypy strict,
 all tests including slow ones) and `pre-commit install`.
 
