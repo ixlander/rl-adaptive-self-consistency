@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,54 @@ from sc_rl.env.types import StateSpace
 from sc_rl.eval.evaluate import eval_perms, stop_index_from_table
 
 ROOT = Path(__file__).resolve().parents[1]
+
+_DISPLAY_MATH = re.compile(r"\\\[(.+?)\\\]", re.S)
+_INLINE_MATH = re.compile(r"\\\((.+?)\\\)", re.S)
+_ENV = re.compile(
+    r"\\begin\{(align|eqnarray|gather|equation|multline|aligned|gathered|array|cases"
+    r"|matrix|pmatrix|bmatrix|vmatrix|Vmatrix)(\*?)\}(.+?)\\end\{\1\*?\}",
+    re.S,
+)
+_KATEX_ENV = {"align": "aligned", "eqnarray": "aligned", "gather": "gathered"}
+_PLAIN_ENV = {"equation", "multline"}
+
+
+def _katex_env(m: re.Match[str]) -> str:
+    """Rewrite an AMS environment into one KaTeX renders inside ``$$...$$``."""
+    name, body = m.group(1), m.group(3).strip()
+    if name in _PLAIN_ENV:  # the body is a plain display formula
+        return body
+    target = _KATEX_ENV.get(name, name)  # matrices, cases, array, aligned: unchanged
+    return f"\\begin{{{target}}}{body}\\end{{{target}}}"
+
+
+def latex_markdown(text: str) -> str:
+    """Make model output renderable by Streamlit's Markdown (KaTeX).
+
+    ``\\[...\\]`` -> ``$$...$$``, ``\\(...\\)`` -> ``$...$``, and bare ``align*``/``equation``/...
+    environments (which the model often writes without delimiters) -> ``$$\\begin{aligned}...$$``.
+    """
+    text = _DISPLAY_MATH.sub(lambda m: "\n$$\n" + m.group(1).strip() + "\n$$\n", text)
+    text = _INLINE_MATH.sub(lambda m: "$" + m.group(1).strip() + "$", text)
+    parts = text.split("$$")
+    for i, part in enumerate(parts):
+        if i % 2 == 1:  # already display math: only rename the environments
+            parts[i] = _ENV.sub(_katex_env, part)
+        else:  # plain text: wrap bare environments into display math
+            parts[i] = _ENV.sub(lambda m: "\n$$\n" + _katex_env(m) + "\n$$\n", part)
+    return "$$".join(parts)
+
+
+def tail_text(text: str, max_chars: int) -> str:
+    """The end of ``text`` (where the final answer is), cut at a paragraph boundary so that no
+    formula is split in half."""
+    if len(text) <= max_chars:
+        return text
+    cut = text[-max_chars:]
+    para = cut.find("\n\n")
+    if 0 <= para < 0.6 * len(cut):
+        cut = cut[para + 2 :]
+    return "…\n\n" + cut
 
 
 @dataclass
@@ -151,7 +200,8 @@ def sample_view(data: DemoData, ep: Episode, t: int, max_chars: int = 600) -> li
                 "answer": row["answer_raw"] if row["is_valid"] else None,
                 "key": row["answer_key"] if row["is_valid"] else None,
                 "correct": bool(row["is_correct"]),
-                "text": text if len(text) <= max_chars else "…" + text[-max_chars:],
+                "text": tail_text(text, max_chars),
+                "full_text": text,
             }
         )
     return out
