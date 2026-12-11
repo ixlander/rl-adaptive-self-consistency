@@ -23,7 +23,7 @@
 | README | [`README.md`](README.md) |
 | AI-use statement | README → *AI-use statement*; report, *AI-use statement* |
 | Each member's contribution | README → *Contribution*; report, *Contribution statement* (solo project) |
-| Short recorded demonstration (backup) | **Demo video:** _add link here_ (see *Demo* below) |
+| Short recorded demonstration (backup) | Video link sent with the submission email; the same demo runs offline with `make demo` (see *Demo* below) |
 | ≥ 3 seeds, preferably 5; average and variability | 5 seeds {0,1,2,3,4} for every RL configuration; tables report mean ± std over seeds and paired-bootstrap 95% CIs |
 | Results reproducible from the submitted code | `make reproduce` (see below); verified on a fresh clone |
 

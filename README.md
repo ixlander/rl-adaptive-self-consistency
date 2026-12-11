@@ -39,7 +39,7 @@ report: [`report/report.pdf`](report/report.pdf)).**
   log-prob confidence feature does not transfer between models (report §7.9, F9, T3).
 
 **Submission package:** see [`SUBMISSION.md`](SUBMISSION.md) for where each required item is.
-**Demo video:** see `SUBMISSION.md` (recorded backup of the live demo).
+**Demo:** `make demo` runs the interactive demo offline; a recorded video was sent with the submission.
 <!-- RESULTS:END -->
 
 ## Quickstart (CPU only, no GPU needed)
