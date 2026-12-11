@@ -76,3 +76,17 @@ Format: date — decision — reason.
   clearly marked as added after the diagnosis. Decision by the author.
 - **2026-12-05** — All experiments re-run from scratch once with the final config (single commit
   in the provenance of every result file).
+- **2026-12-11 (bonus E10, branch `bonus-cross-model`)** — Second model: **Phi-4-mini-instruct**
+  (Microsoft, 3.8B; a different model family). Both candidates were piloted on 50 MATH-500
+  problems x 8 samples: Phi-4-mini valid 98.8%, pass@1 0.662, maj@8 0.760 (all gates passed);
+  Qwen3-1.7B non-thinking valid 91.0% (9% truncated at 2048 tokens) -> failed the 95% gate.
+  Qwen4 was only available as a 35B MoE, too large for a T4. Same prompt and sampling as the main
+  cache, vLLM 0.34.0 on 2x T4, 3 h.
+- **2026-12-11 (bonus E10)** — Answer clustering for the Phi-4-mini cache uses two **opt-in**
+  guards (off by default, so the main caches are unaffected): `--symbolic-max-vars 2` (answers
+  longer than 40 characters with more than 2 variables are compared as normalized strings only)
+  and `--symbolic-timeout 10` (each symbolic comparison runs in a worker process that is killed
+  after 10 s; such a pair counts as not equivalent; the count is stored in the cache meta). —
+  Phi-4-mini often answers with long multivariate expressions (e.g. precalculus/1082) on which
+  sympy did not terminate; the guarded comparisons affect only wrong answers' vote grouping
+  in practice.

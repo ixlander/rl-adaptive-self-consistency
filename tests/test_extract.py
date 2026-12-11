@@ -144,3 +144,37 @@ def test_extract_answer(text: str, domain: str, expected: str | None) -> None:
     from sc_rl.data.extract import extract_answer
 
     assert extract_answer(text, domain) == expected  # type: ignore[arg-type]
+
+
+def test_symbolic_guard_off_by_default_and_skips_multivariate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sc_rl.data import extract
+
+    heavy = r"\frac{2(a^2 - (b - c)^2)}{bc \sqrt{1 - 4(a^2 - b^2 + 2bc - c^2)^2}}"
+    assert extract.num_variables(heavy) == 3
+    assert extract.num_variables(r"\begin{pmatrix} 1 \\ 2 \end{pmatrix}") == 0
+    assert extract.num_variables(r"\text{Evelyn}") == 0
+    assert extract.SYMBOLIC_MAX_VARS is None  # default: behaviour of the main cache unchanged
+    assert not extract._too_complex(heavy)
+    monkeypatch.setattr(extract, "SYMBOLIC_MAX_VARS", 2)
+    assert extract._too_complex(heavy)
+    assert not extract._too_complex("1/2")
+    # identical strings still match through the normalized fast path
+    assert extract.answers_equivalent(heavy, heavy)
+    assert not extract.answers_equivalent(heavy, heavy.replace("4(", "5("))
+
+
+def test_symbolic_timeout_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    from sc_rl.data import extract
+
+    monkeypatch.setattr(extract, "SYMBOLIC_TIMEOUT", 30.0)
+    extract._mv_verify_timed.cache_clear()
+    assert extract.answers_equivalent("0.5", r"\frac{1}{2}")  # goes through the worker
+    assert not extract.answers_equivalent("2", "3")
+    monkeypatch.setattr(extract, "SYMBOLIC_TIMEOUT", 1e-9)  # forces a timeout + restart
+    before = extract.TIMEOUT_COUNT
+    assert not extract._mv_verify_timed("x^2 + 2x", "2x + x^2")
+    assert before + 1 == extract.TIMEOUT_COUNT
+    monkeypatch.setattr(extract, "SYMBOLIC_TIMEOUT", 30.0)
+    assert extract._mv_verify_timed("0.25", r"\frac14")  # worker restarted cleanly

@@ -139,6 +139,14 @@ def build_split_cache(
         "pass_at_1": float(df["is_correct"].mean()),
         "truncated_rate": float((df["finish_reason"] == "length").mean()),
     }
+    from sc_rl.data import extract
+
+    if extract.SYMBOLIC_MAX_VARS is not None or extract.SYMBOLIC_TIMEOUT is not None:
+        meta["extraction_guards"] = {
+            "symbolic_max_vars": extract.SYMBOLIC_MAX_VARS,
+            "symbolic_timeout_s": extract.SYMBOLIC_TIMEOUT,
+            "timeouts": extract.TIMEOUT_COUNT,
+        }
     if save_texts:
         texts = cache_dir / f"texts_{split}.jsonl.gz"
         write_texts(texts, samples)
@@ -156,7 +164,23 @@ def main() -> None:
     parser.add_argument("--partial-dir", default="data/cache/_partial")
     parser.add_argument("--cache-dir", default="data/cache")
     parser.add_argument("--n", type=int, default=32, help="expected pool size per problem")
+    parser.add_argument(
+        "--symbolic-max-vars",
+        type=int,
+        default=None,
+        help="skip sympy for answers (>40 chars) with more variables than this (off by default)",
+    )
+    parser.add_argument(
+        "--symbolic-timeout",
+        type=float,
+        default=None,
+        help="seconds per symbolic comparison, run in a worker process (off by default)",
+    )
     args = parser.parse_args()
+    from sc_rl.data import extract
+
+    extract.SYMBOLIC_MAX_VARS = args.symbolic_max_vars
+    extract.SYMBOLIC_TIMEOUT = args.symbolic_timeout
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     meta = build_split_cache(
         args.split,

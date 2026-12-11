@@ -102,7 +102,29 @@ def _parse_cached(ans: str) -> tuple[Any, ...]:
         return ()
 
 
-def _mv_verify(gold: str, pred: str) -> bool:
+#: Optional guard (off by default; see build_cache --symbolic-max-vars): answers longer than
+#: 40 characters with more than this many distinct variables skip the symbolic comparison,
+#: because sympy can stall on multivariate radical expressions.
+SYMBOLIC_MAX_VARS: int | None = None
+
+_ENV_RE = re.compile(r"\\(?:begin|end)\s*\{[^{}]*\}")
+_TEXT_RE = re.compile(r"\\(?:text|mathrm|textbf|mbox|operatorname)\s*\{[^{}]*\}")
+_CMD_RE = re.compile(r"\\[A-Za-z]+")
+
+
+def num_variables(ans: str) -> int:
+    """Distinct Latin letters outside LaTeX commands, environments and text blocks."""
+    s = _CMD_RE.sub(" ", _TEXT_RE.sub(" ", _ENV_RE.sub(" ", ans)))
+    return len(set(re.findall(r"[A-Za-z]", s)))
+
+
+def _too_complex(ans: str) -> bool:
+    if SYMBOLIC_MAX_VARS is None or len(ans) <= 40:
+        return False
+    return num_variables(ans) > SYMBOLIC_MAX_VARS
+
+
+def _mv_verify_local(gold: str, pred: str) -> bool:
     pg, pp = _parse_cached(gold), _parse_cached(pred)
     if not pg or not pp:
         return False
@@ -110,6 +132,64 @@ def _mv_verify(gold: str, pred: str) -> bool:
         return bool(verify(list(pg), list(pp), timeout_seconds=None))
     except Exception:  # pragma: no cover
         return False
+
+
+#: Optional wall-clock limit in seconds for one symbolic comparison (off by default; see
+#: build_cache --symbolic-timeout). Portable: the comparison runs in a worker process that is
+#: killed and restarted on timeout; a timed-out pair counts as "not equivalent".
+SYMBOLIC_TIMEOUT: float | None = None
+#: Number of comparisons that hit SYMBOLIC_TIMEOUT (recorded in the cache meta).
+TIMEOUT_COUNT = 0
+_worker: tuple[Any, Any] | None = None
+_SLOW_ANSWERS: set[str] = set()
+
+
+def _worker_loop(conn: Any) -> None:  # pragma: no cover - runs in a child process
+    while True:
+        msg = conn.recv()
+        if msg is None:
+            return
+        conn.send(_mv_verify_local(*msg))
+
+
+def _start_worker() -> tuple[Any, Any]:
+    import multiprocessing as mp
+
+    ctx = mp.get_context("spawn")
+    parent, child = ctx.Pipe()
+    proc = ctx.Process(target=_worker_loop, args=(child,), daemon=True)
+    proc.start()
+    return proc, parent
+
+
+@lru_cache(maxsize=200_000)
+def _mv_verify_timed(gold: str, pred: str) -> bool:
+    global _worker, TIMEOUT_COUNT
+    if _worker is None or not _worker[0].is_alive():
+        _worker = _start_worker()
+    proc, conn = _worker
+    conn.send((gold, pred))
+    if conn.poll(SYMBOLIC_TIMEOUT):
+        return bool(conn.recv())
+    proc.kill()
+    proc.join()
+    _worker = None
+    TIMEOUT_COUNT += 1
+    # The longer answer is almost always the expensive one: compare it as a string from now on,
+    # so each pathological answer costs at most one timeout.
+    _SLOW_ANSWERS.add(max(gold, pred, key=len))
+    logging.getLogger(__name__).warning("symbolic comparison timed out: %r vs %r", gold, pred)
+    return False
+
+
+def _mv_verify(gold: str, pred: str) -> bool:
+    if _too_complex(gold) or _too_complex(pred):
+        return False
+    if SYMBOLIC_TIMEOUT is not None:
+        if gold in _SLOW_ANSWERS or pred in _SLOW_ANSWERS:
+            return False
+        return _mv_verify_timed(gold, pred)
+    return _mv_verify_local(gold, pred)
 
 
 _NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")

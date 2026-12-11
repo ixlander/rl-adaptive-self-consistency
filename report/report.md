@@ -311,6 +311,33 @@ worse (J 0.579 vs 0.598), the planned floor α ≥ 0.01 is worse and noisier (0.
 N_max = 8, J = 0.602: capping the horizon removes rarely useful long episodes, so at this λ a
 smaller state space is easier to learn.
 
+### 7.9 Bonus: cross-model transfer to Phi-4-mini (F9, T3, E10)
+
+![F9](../figures/F9_cross_model_phi4mini.png)
+
+*F9 — Did the policy learn general voting dynamics or Qwen-specific ones?* We generated MATH-500
+x 32 samples with a second model from a **different family**, Phi-4-mini-instruct (3.8B; same
+prompt and sampling; pilot gates passed: 98.8% valid, pass@1 0.662, +10 pp from voting; Qwen3-1.7B
+failed the validity gate). Pass@1 on the full set is 0.648. Every Qwen2.5-trained artifact is applied
+unchanged: Q-tables, DP tables, train-tuned baseline settings and the confidence edges.
+
+| λ | Q-learning votes+conf (J) | Q-learning votes-only (J) | Double Q (J) | Best Qwen-tuned baseline (J) | ΔJ votes-only vs baseline [95% CI] |
+|---|---|---|---|---|---|
+| 0.002 | 0.751 ± 0.002 | 0.758 ± 0.001 | 0.754 ± 0.001 | ASC 0.762 | −0.004 [−0.005, −0.002] |
+| 0.01 | 0.705 ± 0.004 | 0.717 ± 0.001 | 0.719 ± 0.001 | ASC 0.721 | −0.004 [−0.007, −0.001] |
+| 0.02 | 0.684 ± 0.005 | 0.686 ± 0.001 | 0.686 ± 0.001 | Fixed-k 0.654 | **+0.033 [+0.025, +0.041]** |
+| 0.05 | 0.600 ± 0.000 | 0.599 ± 0.000 | 0.600 ± 0.000 | ASC 0.599 | +0.000 |
+
+The ranking from MATH-500/Qwen carries over: RL beats fixed-k everywhere, wins clearly at
+λ = 0.02 and trails tuned ASC slightly at small λ. **The vote-count policy transfers better than
+the one with model confidence**: Phi-4-mini is less confident token-by-token (mean log-prob
+−0.208 vs −0.119), so with Qwen's tertile edges 87% of its states fall into the lowest confidence
+bin (Qwen: 40%), and the votes+conf policy over-samples (11.9 vs 9.2 samples at λ = 0.002). Vote
+counts are a model-agnostic signal; log-probability confidence would have to be re-calibrated
+per model. Full table: `tables/cross_model_phi4mini.md`. (Answer clustering for this cache used
+two opt-in guards against sympy stalls on long multivariate/trigonometric answers; 5 comparisons
+timed out — see `docs/DECISIONS.md`.)
+
 ## 8. Discussion
 
 **Where RL wins.** For mid-to-large costs (λ ≥ 0.02) the learned policy sits on the Pareto front
@@ -331,8 +358,9 @@ reward alone and, unlike ASC, adjusts the margin to the cost λ.
 
 ## 9. Limitations and future work
 
-* **One generator, one task family.** Results are for Qwen2.5-1.5B-Instruct on math with checkable
-  answers. Cross-model transfer is planned as a bonus experiment.
+* **Two generators, one task family.** Training used only Qwen2.5-1.5B-Instruct; transfer was
+  checked on Phi-4-mini (§7.9), where the confidence feature did not transfer. All tasks are math
+  with checkable answers.
 * **Finite pool.** K = 32 cached samples per problem approximate unlimited sampling; sampling is
   without replacement.
 * **State abstraction.** The state ignores the question text; "optimal" means optimal for

@@ -1,0 +1,70 @@
+{
+  "extraction_guards": {
+    "symbolic_max_vars": 2,
+    "symbolic_timeout_s": 5.0,
+    "timeouts": 5
+  },
+  "generation": [
+    {
+      "chat_template_kwargs": {},
+      "env": {
+        "backend": "vllm",
+        "date_utc": "2026-12-11T03:33:49Z",
+        "gpu": "Tesla T4",
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "torch": "2.14.0",
+        "transformers": "5.20.2",
+        "vllm": "0.35.0"
+      },
+      "generation": {
+        "batch_problems": 25,
+        "dtype": "float16",
+        "gpu_memory_utilization": 0.85,
+        "max_model_len": 2560,
+        "max_tokens": 2048,
+        "model": "microsoft/Phi-4-mini-instruct",
+        "pool_size": 32,
+        "seed": 1234,
+        "system_prompt": "Please reason step by step, and put your final answer within \\boxed{}.",
+        "temperature": 0.7,
+        "top_p": 0.95
+      },
+      "n": 32
+    },
+    {
+      "chat_template_kwargs": {},
+      "env": {
+        "backend": "vllm",
+        "date_utc": "2026-12-11T03:33:50Z",
+        "gpu": "Tesla T4",
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "torch": "2.14.0",
+        "transformers": "5.20.2",
+        "vllm": "0.35.0"
+      },
+      "generation": {
+        "batch_problems": 25,
+        "dtype": "float16",
+        "gpu_memory_utilization": 0.85,
+        "max_model_len": 2560,
+        "max_tokens": 2048,
+        "model": "microsoft/Phi-4-mini-instruct",
+        "pool_size": 32,
+        "seed": 1234,
+        "system_prompt": "Please reason step by step, and put your final answer within \\boxed{}.",
+        "temperature": 0.7,
+        "top_p": 0.95
+      },
+      "n": 32
+    }
+  ],
+  "num_problems": 500,
+  "num_samples": 16000,
+  "parquet_sha256": "9207bb1030464d15cdb0a4e23a89291ea8827cd68a4a7745c12cb5a4a70d8f0c",
+  "pass_at_1": 0.6480625,
+  "pool_size": 32,
+  "split": "test",
+  "texts_sha256": "aeee4c2ab92d47568d13e1593f7eaaab6da2f33e64388a126ef87f0e31584ddf",
+  "truncated_rate": 0.007875,
+  "valid_rate": 0.984875
+}
