@@ -74,10 +74,13 @@ def chat_messages(cfg: GenerationConfig, problem: Problem) -> list[dict[str, str
 class VLLMGenerator:
     """vLLM backend (Linux)."""
 
-    def __init__(self, cfg: GenerationConfig) -> None:
+    def __init__(
+        self, cfg: GenerationConfig, template_kwargs: dict[str, Any] | None = None
+    ) -> None:
         from vllm import LLM
 
         self.cfg = cfg
+        self.template_kwargs = template_kwargs or {}
         self.llm = LLM(
             model=cfg.model,
             dtype=cfg.dtype,
@@ -92,7 +95,10 @@ class VLLMGenerator:
 
         prompts = [
             self.tokenizer.apply_chat_template(
-                chat_messages(self.cfg, p), tokenize=False, add_generation_prompt=True
+                chat_messages(self.cfg, p),
+                tokenize=False,
+                add_generation_prompt=True,
+                **self.template_kwargs,
             )
             for p in problems
         ]
@@ -135,11 +141,17 @@ class VLLMGenerator:
 class HFGenerator:
     """``transformers`` backend (any OS). Slower; used for the local pilot."""
 
-    def __init__(self, cfg: GenerationConfig, device: str = "cuda") -> None:
+    def __init__(
+        self,
+        cfg: GenerationConfig,
+        device: str = "cuda",
+        template_kwargs: dict[str, Any] | None = None,
+    ) -> None:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.cfg = cfg
+        self.template_kwargs = template_kwargs or {}
         self.torch = torch
         self.device = device
         self.tokenizer = AutoTokenizer.from_pretrained(cfg.model)
@@ -153,7 +165,10 @@ class HFGenerator:
         tok = self.tokenizer
         prompts = [
             tok.apply_chat_template(
-                chat_messages(self.cfg, p), tokenize=False, add_generation_prompt=True
+                chat_messages(self.cfg, p),
+                tokenize=False,
+                add_generation_prompt=True,
+                **self.template_kwargs,
             )
             for p in problems
         ]
@@ -338,6 +353,11 @@ def main() -> None:
     parser.add_argument("--batch-problems", type=int, default=None)
     parser.add_argument("--model", default=None, help="override generation.model")
     parser.add_argument("--allow-cpu", action="store_true", help="debug only: skip GPU check")
+    parser.add_argument(
+        "--no-thinking",
+        action="store_true",
+        help="pass enable_thinking=False to the chat template (Qwen3-style reasoning models)",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -348,7 +368,12 @@ def main() -> None:
         from dataclasses import replace
 
         cfg = replace(cfg, model=args.model)
-    gen: Generator = VLLMGenerator(cfg) if args.backend == "vllm" else HFGenerator(cfg)
+    tkw: dict[str, Any] = {"enable_thinking": False} if args.no_thinking else {}
+    gen: Generator = (
+        VLLMGenerator(cfg, template_kwargs=tkw)
+        if args.backend == "vllm"
+        else HFGenerator(cfg, template_kwargs=tkw)
+    )
     # The model is loaded once; splits (comma-separated) are processed in order.
     for split in args.split.split(","):
         problems = read_problems(Path(args.problems_dir) / f"{split}.jsonl")
@@ -359,6 +384,7 @@ def main() -> None:
         if not meta_path.exists():
             meta: dict[str, Any] = {
                 "generation": cfg.__dict__,
+                "chat_template_kwargs": tkw,
                 "env": generation_env(args.backend),
                 "n": args.n or cfg.pool_size,
             }

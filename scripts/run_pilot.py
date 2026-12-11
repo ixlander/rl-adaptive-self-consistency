@@ -6,6 +6,14 @@ Step 2 (GPU env)::  python -m sc_rl.data.generate_cache --split pilot --problems
 Step 3 (CPU env)::  python scripts/run_pilot.py report
 
 Gates: valid extraction rate >= 95%; pass@1 in [0.35, 0.75]; majority@8 - pass@1 >= 3 p.p.
+
+Second-model pilot (bonus E10, on MATH-500)::
+
+    python scripts/run_pilot.py select --source test --name test_pilot --seed-offset 2
+        --pilot-dir results/pilot_model2
+    python scripts/run_pilot.py report --name test_pilot --fail-on-gate
+        --pilot-dir results/pilot_model2/<model>
+        --problems results/pilot_model2/test_pilot.jsonl
 """
 
 from __future__ import annotations
@@ -32,16 +40,15 @@ PILOT_SIZE = 50
 PILOT_N = 8
 
 
-def select(config: str) -> None:
+def select(config: str, source: str, pilot_dir: Path, name: str, seed_offset: int) -> None:
+    """Stratified (by level) sample of PILOT_SIZE problems from ``source``."""
     cfg = load_config(config)
-    train = read_problems(Path("data/problems/train.jsonl"))
-    (rng,) = spawn_generators(cfg.splits.seed + 1, 1)
-    ids = stratified_sample(
-        [p.problem_id for p in train], [p.level for p in train], PILOT_SIZE, rng
-    )
+    pool = read_problems(Path("data/problems") / f"{source}.jsonl")
+    (rng,) = spawn_generators(cfg.splits.seed + seed_offset, 1)
+    ids = stratified_sample([p.problem_id for p in pool], [p.level for p in pool], PILOT_SIZE, rng)
     chosen = set(ids)
-    write_problems(PILOT_DIR / "pilot.jsonl", [p for p in train if p.problem_id in chosen])
-    log.info("wrote %d pilot problems", len(ids))
+    write_problems(pilot_dir / f"{name}.jsonl", [p for p in pool if p.problem_id in chosen])
+    log.info("wrote %d pilot problems from %s", len(ids), source)
 
 
 def majority_correct(group: pd.DataFrame) -> bool:
@@ -60,11 +67,12 @@ def majority_correct(group: pd.DataFrame) -> bool:
     return bool(stats["correct"].iloc[0])
 
 
-def report(config: str) -> dict[str, Any]:
-    problems = read_problems(PILOT_DIR / "pilot.jsonl")
-    samples = read_parts(PILOT_DIR / "raw", "pilot")
-    df = build_rows(problems, samples, "pilot", PILOT_N)
-    df.to_parquet(PILOT_DIR / "pilot.parquet", index=False)
+def report(pilot_dir: Path, problems_path: Path, name: str) -> dict[str, Any]:
+    """Gate report for raw generations in ``{pilot_dir}/raw/{name}``."""
+    problems = read_problems(problems_path)
+    samples = read_parts(pilot_dir / "raw", name)
+    df = build_rows(problems, samples, name, PILOT_N)
+    df.to_parquet(pilot_dir / f"{name}.parquet", index=False)
     per_problem = df.groupby("problem_id")
     valid_rate = float(df["is_valid"].mean())
     pass1 = float(df["is_correct"].mean())
@@ -90,7 +98,7 @@ def report(config: str) -> dict[str, Any]:
         },
         "provenance": provenance(),
     }
-    write_json(PILOT_DIR / "pilot_report.json", out, force=True)
+    write_json(pilot_dir / f"{name}_report.json", out, force=True)
     print(json.dumps({k: v for k, v in out.items() if k != "provenance"}, indent=2))
     return out
 
@@ -99,9 +107,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=["select", "report"])
     parser.add_argument("--config", default="configs/default.yaml")
+    parser.add_argument("--source", default="train", help="split to sample pilot problems from")
+    parser.add_argument("--pilot-dir", default=str(PILOT_DIR))
+    parser.add_argument("--problems", default=None, help="pilot problems file (report step)")
+    parser.add_argument("--name", default="pilot")
+    parser.add_argument("--seed-offset", type=int, default=1)
+    parser.add_argument("--fail-on-gate", action="store_true", help="exit 1 if a gate fails")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    select(args.config) if args.step == "select" else report(args.config)
+    pilot_dir = Path(args.pilot_dir)
+    if args.step == "select":
+        select(args.config, args.source, pilot_dir, args.name, args.seed_offset)
+        return
+    problems = Path(args.problems) if args.problems else pilot_dir / f"{args.name}.jsonl"
+    out = report(pilot_dir, problems, args.name)
+    if args.fail_on_gate and not all(out["gates"].values()):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
