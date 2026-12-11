@@ -1,0 +1,615 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------- packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\graphicspath{{figures/}{../../figures/}}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\captionsetup[table]{position=top}
+\setlist{itemsep=1pt,topsep=3pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\newcommand{\STOP}{\textsc{stop}}
+\newcommand{\SAMPLE}{\textsc{sample}}
+\newcommand{\nbar}{\bar{n}}
+\newcommand{\ind}{\mathbf{1}}
+
+\title{\textbf{Learning When to Stop Sampling:\\Adaptive Self-Consistency for LLM Reasoning with Q-Learning}}
+\author{Maxim Abakarov (KBTU)\\[2pt]\small RL26 Endterm project, solo}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Self-consistency (SC) improves the reasoning accuracy of large language models (LLMs) by sampling
+several solutions and returning the majority answer, but it spends the same number of samples on
+every question. We cast the decision \emph{draw another sample or stop and answer} as a
+finite-horizon Markov decision process (optimal stopping) whose state holds the vote counts of the
+two leading answers and a binned model confidence, and whose reward is correctness minus a cost
+$\lambda$ per sample. A tabular Q-learning agent is trained on 25\,600 cached samples of
+Qwen2.5-1.5B-Instruct on MATH problems and evaluated on MATH-500 with five seeds. At
+$\lambda = 0.002$ it matches the accuracy of SC with 16 samples (0.677 vs.\ 0.680) using
+\textbf{34\% fewer samples}; at $\lambda = 0.01$ it keeps 92\% of the SC@16 gain with 57\% fewer
+samples. It stays within 0.005 of a dynamic-programming optimum, beats fixed-$k$ SC at every cost
+and beats all tuned heuristics at $\lambda = 0.02$ (+0.026, 95\% CI [0.018, 0.034]), but trails a
+tuned Adaptive-Consistency rule by about 0.005 at small $\lambda$. We trace this gap to
+maximization bias and show that Double Q-learning flips its sign.
+\end{abstract}
+
+% ================================================================
+\section{Problem and motivation}\label{sec:problem}
+
+LLMs are stochastic reasoners: sampling the same math question at temperature 0.7 gives different
+chains of thought and different final answers. \emph{Self-consistency}~\citep{wang2022selfconsistency}
+samples $N$ solutions and returns the most frequent answer; it is a standard way to buy accuracy
+with test-time compute~\citep{snell2024scaling}. Its cost grows linearly in $N$, and $N$ is the
+same for every question:
+\begin{itemize}
+  \item on an \textbf{easy} question the first two or three samples already agree and the rest
+        are wasted;
+  \item on a \textbf{hard} question the answers are spread out and a fixed $N$ may be too small;
+  \item on a \textbf{hopeless} question the model is consistently wrong and more samples do not help.
+\end{itemize}
+Existing adaptive methods stop with \emph{hand-designed rules}. Adaptive-Consistency
+(ASC)~\citep{aggarwal2023adaptive} stops when a Beta posterior is confident that the leader beats
+the runner-up; Early-Stopping SC (ESC)~\citep{li2024escape} stops when a window of samples is
+unanimous; newer work adds confidence signals or Bayesian
+criteria~\citep{aghazadeh2025cges,kim2026reasc,huang2026bayesian,na2026case}. These rules have
+hand-tuned thresholds and do not optimize the accuracy-cost trade-off directly. We learn the
+stopping rule instead.
+
+\section{Why reinforcement learning}\label{sec:whyrl}
+
+\begin{enumerate}
+  \item \textbf{Sequential decisions.} After every sample the agent decides again, and each
+        \SAMPLE{} changes the state (the votes). This is neither one-shot classification nor a
+        contextual bandit.
+  \item \textbf{Delayed reward.} Correctness is only known when the agent stops; the costs
+        accumulate before that.
+  \item \textbf{Explicit trade-off.} The cost of a sample, $\lambda$, is part of the reward, so the
+        agent maximizes exactly the reported objective $J = \mathrm{Accuracy} - \lambda\,\nbar$.
+  \item \textbf{No supervision for ``the right number of samples''.} The policy is learned from
+        interaction.
+  \item \textbf{Model-free.} Q-learning needs no transition model; the distribution of LLM answers
+        is unknown a priori and changes with the model and the domain. As a correctness check we
+        also solve the same MDP with dynamic programming on an \emph{estimated} model
+        (\cref{sec:dp}); Q-learning should approach it.
+\end{enumerate}
+
+% ================================================================
+\section{MDP formulation}\label{sec:mdp}
+
+For every problem $q$ a pool of $K = 32$ LLM answers is generated once. An episode is one problem
+together with a uniformly random permutation of its pool; the first sample is drawn automatically.
+\Cref{tab:mdp} defines the MDP.
+
+\begin{table}[ht]
+\centering
+\caption{The stopping MDP.}\label{tab:mdp}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Element & Definition \\
+\midrule
+State & $s = (n, c_1, c_2, b)$: samples drawn $n \in \{1,\dots,16\}$; votes for the leader $c_1$
+        and for the runner-up $c_2$; confidence bin $b \in \{0,1,2\}$ of the leader's mean token
+        log-probability (tertiles fitted on train). Invalid answers increase $n$ but do not vote.
+        Ties between answers: higher summed confidence, then the earlier answer. \\
+Actions & $a \in \{\STOP, \SAMPLE\}$; at $n = N_{\max} = 16$ only \STOP. \\
+Reward & $r = -\lambda$ for \SAMPLE; $r = \ind[\text{leader} = \text{gold}]$ for \STOP{} (0 if
+         there is no valid answer). \\
+Transition & \SAMPLE{} reveals the next answer of the permutation (sampling without replacement
+             from real cached outputs). \\
+Termination & \STOP, or $n = 16$. Discount $\gamma = 1$ (finite horizon; the cost is in $r$). \\
+Size & $17 \times 17 \times 17 \times 3 = 14\,739$ indexed states; about 1\,400 reachable on
+       train; about 950 visited per run. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The return of an episode and the reported objective are
+\begin{equation}
+  G = \ind[\text{correct}] - \lambda\,(n_{\text{stop}} - 1), \qquad
+  J = \mathrm{Accuracy} - \lambda\,\nbar,
+\end{equation}
+where $\nbar$ is the mean number of samples at \STOP; $J$ counts the first sample and differs from
+$\mathbb{E}[G]$ by the constant $\lambda$. The gold answer is used only to compute the reward: the
+policy sees $s$ only and can be applied to unlabeled questions. The invariants
+$c_1 \ge c_2 \ge 0$ and $c_1 + c_2 \le n \le 16$ are enforced and property-tested.
+
+% ================================================================
+\section{Algorithms}\label{sec:algo}
+
+\subsection{Tabular Q-learning (main method)}
+
+Off-policy TD control~\citep[Sec.~6.5]{sutton2018rl}:
+\begin{equation}\label{eq:qlearning}
+  Q(s,a) \leftarrow Q(s,a) + \alpha_t(s,a)\Bigl[\, r + \max_{a'} Q(s',a') - Q(s,a) \Bigr],
+  \qquad Q(\text{terminal}, \cdot) = 0,
+\end{equation}
+where the maximum at $n = 16$ is over \STOP{} only. All settings live in \texttt{configs/default.yaml}:
+\begin{itemize}
+  \item step size $\alpha_t(s,a) = N(s,a)^{-0.7}$ from visit counts, which satisfies the
+        Robbins-Monro conditions $\sum_t \alpha_t = \infty$ and $\sum_t \alpha_t^2 < \infty$;
+  \item $\varepsilon$-greedy behaviour, $\varepsilon$ decays linearly from 1.0 to 0.05 over the
+        first 60\% of the episodes;
+  \item $10^6$ episodes per run, $Q$ initialized at 0, greedy evaluation with ties broken toward \STOP.
+\end{itemize}
+The episode budget and the step-size floor were chosen on the \emph{validation} split by the gap
+to the DP optimum. The originally planned floor $\alpha \ge 0.01$ leaves the Q-values with noise
+of order $\sqrt{\alpha/2}\,\sigma \approx 0.035$, larger than the differences
+$Q(s,\STOP) - Q(s,\SAMPLE)$ of size $\lambda$ that decide the policy; removing it reduced the
+validation gap from 0.0106 to 0.0037.
+
+\paragraph{Implementation note.} In this MDP the sequence of states does not depend on the actions:
+the agent only chooses \emph{when} to stop. Training therefore walks precomputed, vectorized state
+trajectories. A Gymnasium environment is kept as a step-by-step reference, and the tests check that
+both give identical states, rewards and majority@$k$.
+
+\subsection{SARSA and Double Q-learning}
+
+SARSA (on-policy) replaces the maximum in \cref{eq:qlearning} with $Q(s',a')$ for the
+$\varepsilon$-greedy next action. Double Q-learning~\citep{vanhasselt2010double} keeps two tables
+$Q_A, Q_B$; a coin decides which one is updated, the updated table selects
+$a^\star = \arg\max_{a'} Q_A(s',a')$ and the other one evaluates it. Double Q-learning was
+\emph{added after} the first results, to test the maximization-bias diagnosis of
+\cref{sec:dpgap}; its budget ($2 \cdot 10^6$ episodes) was chosen on validation. Q-learning remains
+the main, pre-registered method.
+
+\subsection{DP reference: the optimum on the same abstraction}\label{sec:dp}
+
+On the training pool we roll out ``always \SAMPLE{} up to 16'' on 200 permutations per problem,
+estimate $\hat P(s' \mid s)$ and $\hat p(s) = P(\text{leader correct} \mid s)$ by counting, and
+solve by backward induction:
+\begin{equation}
+  V(s) = \hat p(s) \;\text{ at } n = 16, \qquad
+  V(s) = \max\Bigl(\hat p(s),\; -\lambda + \sum_{s'} \hat P(s' \mid s)\, V(s')\Bigr) \;\text{ otherwise}.
+\end{equation}
+The greedy DP policy is the optimum \emph{for this state abstraction and this empirical model}.
+
+% ================================================================
+\section{Data}\label{sec:data}
+
+\begin{itemize}
+  \item \textbf{Generator.} Qwen2.5-1.5B-Instruct with the system prompt ``Please reason step by
+        step, and put your final answer within \texttt{\textbackslash boxed\{\}}'', temperature
+        0.7, top-$p$ 0.95, at most 2048 new tokens, $K = 32$ samples per problem; vLLM 0.34.0 on
+        two Tesla T4 GPUs (Kaggle, 3 hours). The cache (4\,MB) is committed with sha256 checks.
+  \item \textbf{Splits.} Train 800 and validation 200 problems from the MATH training
+        split~\citep{hendrycks2021math}, stratified by subject and level (seed 42, pinned dataset
+        revisions, no overlap with MATH-500); test is MATH-500~\citep{lightman2023verify};
+        transfer is 500 GSM8K test problems~\citep{cobbe2021gsm8k}.
+  \item \textbf{Answers.} We take the content of the last \texttt{\textbackslash boxed\{\}},
+        cluster equivalent answers per problem with Math-Verify~\citep{mathverify} (union-find)
+        and check correctness with the same library. On GSM8K the model often ends with ``The
+        answer is $N$'' instead of a box, so for GSM8K only we fall back to the last number in the
+        text, which raises the share of valid answers from 81.4\% to 100\%.
+  \item \textbf{Pilot.} On 50 training problems with 8 samples each, pass@1 was 0.52 and voting
+        added 12 percentage points, but only 93.5\% of the answers were valid because 6\% of the
+        generations were cut at 1024 tokens. Raising the limit to 2048 removed all truncations.
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\caption{Statistics of the sample cache (32 samples per problem). The last two columns give the
+share of problems where none or all of the 32 samples are correct.}\label{tab:data}
+\small
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Split & Problems & Valid & pass@1 & maj@4 & maj@8 & maj@16 & None & All \\
+\midrule
+Train & 800 & 96.6\% & 0.553 & 0.646 & 0.679 & 0.693 & 14\% & 13\% \\
+Validation & 200 & 96.9\% & 0.538 & 0.630 & 0.667 & 0.685 & 17\% & 10\% \\
+Test (MATH-500) & 500 & 96.4\% & 0.515 & 0.614 & 0.655 & 0.682 & 12\% & 9\% \\
+Transfer (GSM8K) & 500 & 100\% & 0.701 & 0.791 & 0.817 & 0.835 & 4\% & 20\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Voting adds 14 to 17 percentage points on MATH (\cref{tab:data}), so there is real headroom for an
+adaptive policy. Difficulty is well spread: test pass@1 by level 1 to 5 is 0.82, 0.73, 0.64, 0.46
+and 0.23 (\cref{fig:data}).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{F7_data_stats.pdf}
+\caption{How hard are the problems for the model? Left: share of problems by the fraction of
+correct samples among 32. Right: majority@$k$ accuracy; dotted lines show pass@1.}\label{fig:data}
+\end{figure}
+
+% ================================================================
+\section{Baselines and experimental setup}\label{sec:setup}
+
+\begin{table}[ht]
+\centering
+\caption{Baselines. Every family is tuned on the training split with the same objective $J$.}
+\label{tab:baselines}
+\small
+\begin{tabularx}{\linewidth}{@{}llLL@{}}
+\toprule
+ID & Baseline & Stop when & Grid \\
+\midrule
+B1 & Fixed-$k$ SC & $n \ge k$ & $k \in \{1,\dots,6,8,10,12,16\}$ \\
+B2 & Ratio threshold & $n \ge n_{\min}$ and $c_1/n \ge \tau$ & $\tau \in \{0.5,\dots,1.0\}$, $n_{\min} \in \{1,2,3\}$ \\
+B3 & Adaptive-Consistency & $1 - I_{0.5}(c_1+1, c_2+1) \ge C$ & $C \in \{0.5,\dots,0.99\}$ (8 values) \\
+B4 & ESC & all $w$ answers of the last window agree & $w \in \{2,3,4,5\}$ \\
+B5 & Random stop & with probability $p$ at each step & $p \in \{0.1, 0.3, 0.5\}$ \\
+B6 & Oracle (not deployable) & first $n$ at which the leader is correct, else $n=1$ & none \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Protocol.} For each $\lambda \in \{0.002, 0.005, 0.01, 0.02, 0.05\}$ every baseline
+family in \cref{tab:baselines} is tuned on the training split by $J$; the Pareto plots also show
+each family's full front. The ASC grid was extended below 0.8: with a single vote
+$P(p_1 > p_2) = 0.75$, so the original grid could never stop early, which would have handicapped
+ASC at large $\lambda$. RL is run with five seeds $\{0,\dots,4\}$ that control problem order,
+permutations and exploration. Every method is evaluated on the \emph{same} 20 fixed permutations
+per test problem (common random numbers). We report the mean and standard deviation over seeds
+and a paired bootstrap over problems (2000 resamples) for $\Delta J = J_{\text{RL}} -
+J_{\text{best baseline}}$, where the best baseline is the family with the highest \emph{training}
+$J$. The test set is used once, for the final numbers. One Q-learning run takes about 22 seconds
+on a laptop CPU; all 140 runs take about one hour.
+
+% ================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Accuracy versus compute}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\linewidth]{F1_pareto_test.pdf}
+\caption{Does the learned policy buy accuracy more cheaply than fixed or hand-designed rules?
+Accuracy against the mean number of samples on MATH-500. Each RL point is one $\lambda$ (error
+bars: standard deviation over five seeds); lines are the Pareto fronts of each baseline over its
+full grid.}\label{fig:pareto}
+\end{figure}
+
+All adaptive methods lie well above fixed-$k$ SC (\cref{fig:pareto}); RL, ASC, ESC and the DP
+optimum are close to each other on this front. The oracle (0.743 at 1.85 samples) shows how much
+would be left for a stopping rule that could see correctness.
+
+\begin{table}[ht]
+\centering
+\caption{Main results on MATH-500. RL: mean $\pm$ standard deviation over five seeds; the best
+deployable $J$ per $\lambda$ is in bold. All methods: \texttt{tables/main\_table.md}.}
+\label{tab:main}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+$\lambda$ & Method & Accuracy & $\nbar$ & $J$ \\
+\midrule
+\multirow{5}{*}{0.002}
+ & Q-learning (votes + confidence) & $0.677 \pm 0.001$ & $10.55 \pm 0.38$ & $0.656 \pm 0.001$ \\
+ & Double Q-learning & $0.662 \pm 0.002$ & $5.79 \pm 0.15$ & $0.650 \pm 0.002$ \\
+ & Adaptive-Consistency [$C = 0.9$] & 0.679 & 9.27 & \textbf{0.661} \\
+ & Fixed-$k$ SC [$k = 10$] & 0.664 & 10.00 & 0.644 \\
+ & DP optimum (reference) & 0.680 & 9.16 & 0.661 \\
+\midrule
+\multirow{5}{*}{0.01}
+ & Q-learning (votes + confidence) & $0.667 \pm 0.003$ & $6.89 \pm 0.33$ & $0.598 \pm 0.002$ \\
+ & Double Q-learning & $0.646 \pm 0.002$ & $4.34 \pm 0.10$ & $0.602 \pm 0.002$ \\
+ & Adaptive-Consistency [$C = 0.8$] & 0.668 & 6.39 & \textbf{0.604} \\
+ & Fixed-$k$ SC [$k = 5$] & 0.627 & 5.00 & 0.577 \\
+ & DP optimum (reference) & 0.662 & 5.72 & 0.605 \\
+\midrule
+\multirow{5}{*}{0.02}
+ & Q-learning (votes + confidence) & $0.641 \pm 0.006$ & $4.18 \pm 0.43$ & $0.557 \pm 0.004$ \\
+ & Q-learning (votes only) & $0.642 \pm 0.002$ & $4.11 \pm 0.08$ & $\mathbf{0.559 \pm 0.003}$ \\
+ & Adaptive-Consistency [$C = 0.8$] & 0.668 & 6.39 & 0.540 \\
+ & Fixed-$k$ SC [$k = 3$] & 0.592 & 3.00 & 0.532 \\
+ & DP optimum (reference) & 0.637 & 3.70 & 0.563 \\
+\midrule
+\multirow{4}{*}{0.05}
+ & Q-learning (votes + confidence) & $0.568 \pm 0.002$ & $1.73 \pm 0.03$ & $\mathbf{0.481 \pm 0.000}$ \\
+ & Adaptive-Consistency [$C = 0.5$] & 0.531 & 1.04 & 0.479 \\
+ & Fixed-$k$ SC [$k = 1$] & 0.515 & 1.00 & 0.465 \\
+ & DP optimum (reference) & 0.568 & 1.75 & 0.481 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For reference, SC@1, SC@4, SC@8 and SC@16 reach 0.515, 0.615, 0.656 and 0.680. Q-learning at
+$\lambda = 0.002$ reaches 0.677 with 10.6 samples (34\% fewer than SC@16); at $\lambda = 0.01$ it
+reaches 0.667 with 6.9 samples (57\% fewer), that is 92\% of the SC@16 gain over SC@1
+(\cref{tab:main}).
+
+\begin{table}[ht]
+\centering
+\caption{Paired bootstrap over problems: $\Delta J = J_{\text{RL}} - J_{\text{best baseline}}$ with
+95\% confidence intervals. The best baseline per $\lambda$ is chosen on the training split.}
+\label{tab:bootstrap}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+$\lambda$ & Best baseline (train) & Q-learning $\Delta J$ & Double Q $\Delta J$ \\
+\midrule
+0.002 & ASC [$C = 0.9$] & $-0.0045$ [$-0.0067$, $-0.0025$] & $-0.0106$ [$-0.0175$, $-0.0039$] \\
+0.005 & ASC [$C = 0.8$] & $-0.0052$ [$-0.0087$, $-0.0020$] & $-0.0055$ [$-0.0114$, $-0.0000$] \\
+0.01 & ASC [$C = 0.8$] & $-0.0064$ [$-0.0104$, $-0.0027$] & $-0.0016$ [$-0.0092$, $+0.0059$] \\
+0.02 & Fixed-$k$ [$k = 3$] & $\mathbf{+0.0260}$ [$+0.0175$, $+0.0342$] & $\mathbf{+0.0276}$ [$+0.0198$, $+0.0350$] \\
+0.05 & ASC [$C = 0.5$] & $+0.0022$ [$-0.0048$, $+0.0094$] & $+0.0025$ [$-0.0045$, $+0.0097$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In short (\cref{tab:bootstrap}): \textbf{Q-learning beats fixed-$k$ SC at every cost, ties or beats
+every tuned heuristic for $\lambda \ge 0.02$, and loses to tuned Adaptive-Consistency by about half
+a point of $J$ for $\lambda \le 0.01$} (statistically significant). At $\lambda = 0.02$ RL beats
+not only the baseline selected on training but every baseline on test (ASC 0.540, ESC 0.533): the
+discrete thresholds of the heuristics cannot express the right stopping point, whereas the RL and
+DP policies can.
+
+\subsection{Learning curves}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{F2_learning_curves.pdf}
+\caption{Does training converge? Left: return of the $\varepsilon$-greedy behaviour policy.
+Right: objective of the greedy policy on the validation split. Bands: standard deviation over five
+seeds.}\label{fig:curves}
+\end{figure}
+
+The behaviour return rises until the exploration rate stops decaying (60\% of training) and then
+plateaus; the greedy validation objective is flat to rising with a narrow seed band
+(\cref{fig:curves}). It starts high because even an untrained table, with ties broken toward
+\STOP, stops at $n = 1$.
+
+\subsection{Correctness check against DP and why Q-learning trails}\label{sec:dpgap}
+
+\begin{table}[ht]
+\centering
+\caption{Gap to the DP optimum on test. Agreement: visit-weighted share of frequently visited
+states where the greedy action equals the DP action.}\label{tab:dpgap}
+\small
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+$\lambda$ & $J$ Q-learning & $J$ Double Q & $J$ DP & Gap Q & Gap Double Q & Agreement Q / Double Q \\
+\midrule
+0.002 & 0.656 & 0.650 & 0.661 & 0.005 & 0.011 & 0.73 / 0.74 \\
+0.005 & 0.631 & 0.631 & 0.636 & 0.005 & 0.005 & 0.76 / 0.77 \\
+0.01 & 0.598 & 0.602 & 0.605 & 0.007 & 0.002 & 0.77 / 0.81 \\
+0.02 & 0.557 & 0.559 & 0.563 & 0.006 & 0.004 & 0.76 / 0.89 \\
+0.05 & 0.481 & 0.481 & 0.481 & 0.000 & $-0.001$ & 0.86 / 0.94 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Q-learning gets within about 0.005 of the model-based optimum (\cref{tab:dpgap}), which validates
+the implementation, but it \emph{always samples more than DP} (10.6 vs.\ 9.2, 8.9 vs.\ 7.5,
+6.9 vs.\ 5.7 samples). We tested two hypotheses on the training split only:
+\begin{itemize}
+  \item \emph{Selection effect from a non-Markov abstraction}: rejected. For states reached under
+        the learned policy, $P(\text{correct} \mid s) - \hat p(s) \approx -0.001$.
+  \item \emph{Maximization bias}: confirmed. On well-visited states $Q(s,\SAMPLE)$ exceeds the
+        Monte-Carlo value of ``sample, then follow the learned policy'' by $+0.007$ for
+        $\lambda \le 0.01$. The target $\max_{a'} Q(s',a')$ takes a maximum over noisy estimates; a
+        bias of 0.007 is worth one to three samples when $\lambda \le 0.005$, so the agent
+        over-samples exactly where the gap appears.
+\end{itemize}
+Double Q-learning removes the upward bias and flips it: it under-samples ($\nbar = 5.8$ vs.\ 9.2
+for DP at $\lambda = 0.002$), the known downward bias of the double estimator. It matches DP more
+closely for $\lambda \ge 0.01$ (gap 0.002 to 0.004, agreement up to 0.94) and is no longer
+distinguishable from tuned ASC at $\lambda = 0.01$, but it is worse at $\lambda = 0.002$. The
+average gap to DP is the same for both learners (about 0.0044): the remaining error is estimation
+noise in a decision that hinges on value differences of size $\lambda$. SARSA, which has no
+maximum in its target, lands in between ($J$ = 0.657, 0.634, 0.602, 0.558, 0.480 and
+$\nbar$ = 8.8, 7.8, 6.0, 4.0, 1.6), consistent with this diagnosis.
+
+\subsection{What the policy learned}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{F3_policy_b1.pdf}
+\caption{Where does the agent stop? Greedy policy at $\lambda = 0.01$ and middle confidence
+($b = 1$) on the $(c_1, c_2)$ grid for several $n$; top: Q-learning (majority over seeds),
+bottom: DP.}\label{fig:policy}
+\end{figure}
+
+At a fixed $n$ the agent stops when the leader is clearly ahead (large $c_1$, small $c_2$) and
+samples when the vote is split; with more samples already drawn, smaller margins suffice
+(\cref{fig:policy}). Compared with DP, Q-learning has a few extra \SAMPLE{} cells (for example
+$n = 4$, $c_1 = 3$, $c_2 = 1$), which is the over-sampling of \cref{sec:dpgap} made visible. Higher
+confidence shifts the boundary toward \STOP{} (bins $b = 0$ and $b = 2$ are in the repository).
+
+\subsection{Ablation: does model confidence help?}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\linewidth]{F4_ablation.pdf}
+\caption{Is the confidence bin worth its three times larger state space? Objective $J$ on test for
+votes-only and votes + confidence Q-learning (error bars: standard deviation over five seeds).}
+\label{fig:ablation}
+\end{figure}
+
+There is no measurable benefit (\cref{fig:ablation}): votes-only Q-learning reaches
+$J$ = 0.657, 0.634, 0.600, 0.559, 0.479 versus 0.656, 0.631, 0.598, 0.557, 0.481 with confidence.
+The differences are within one seed standard deviation except at $\lambda = 0.05$, where the
+confidence bin lets the policy draw a second sample after a low-confidence first answer
+($\nbar$ 1.73 vs.\ 1.04, accuracy 0.568 vs.\ 0.531). With 32 samples per problem the vote counts
+already carry most of the information, and a larger table is learned more slowly.
+
+\subsection{Compute by difficulty}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{F5_per_level.pdf}
+\caption{Does the policy spend more on harder problems? Accuracy (left) and mean number of samples
+(right) by MATH level at $\lambda = 0.01$.}\label{fig:level}
+\end{figure}
+
+Every adaptive method spends more on harder problems (\cref{fig:level}). At $\lambda = 0.01$
+Q-learning uses 4.2 samples on level 1 and 9.5 on level 5 (ASC: 3.3 and 9.5). Q-learning
+over-spends on easy problems compared with ASC at the same accuracy (0.93 on level 1). Double Q is
+the only method that caps spending on the hardest level (5.7 samples), where extra samples rarely
+help, at a cost of two accuracy points there.
+
+\subsection{Transfer to GSM8K}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\linewidth]{F6_pareto_transfer.pdf}
+\caption{Does a policy trained on MATH transfer to grade-school word problems without retraining?
+Same layout as \cref{fig:pareto}, on 500 GSM8K test problems.}\label{fig:transfer}
+\end{figure}
+
+Largely yes (\cref{fig:transfer}). On GSM8K (pass@1 0.70) Q-learning stays within 0.003 of the
+DP policy trained on MATH and beats fixed-$k$ at every $\lambda$ (for example 0.772 vs.\ 0.747 at
+$\lambda = 0.01$). The ranking against ASC is the same as on MATH: ASC is better at small
+$\lambda$ (0.782 at $\lambda = 0.01$), RL is better at $\lambda = 0.05$ (0.667 vs.\ 0.655,
+$\Delta J = +0.011$, CI $[+0.003, +0.020]$) and ahead of the baseline selected on training at
+$\lambda = 0.02$ ($+0.032$, CI $[+0.025, +0.038]$).
+
+\subsection{Sensitivity}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\linewidth]{F8_sensitivity.pdf}
+\caption{Which training choices matter? Objective $J$ on test at $\lambda = 0.01$ when one
+setting is changed at a time (five seeds each).}\label{fig:sensitivity}
+\end{figure}
+
+A constant step size $\alpha = 0.1$ is clearly worse ($J$ 0.579 vs.\ 0.598), the originally
+planned floor $\alpha \ge 0.01$ is worse and noisier ($0.593 \pm 0.005$), $3 \cdot 10^6$ episodes
+help slightly (0.602), and the exploration schedule barely matters (0.597 to 0.599)
+(\cref{fig:sensitivity}). With $N_{\max} = 8$, $J = 0.602$: capping the horizon removes rarely
+useful long episodes, so at this $\lambda$ the smaller state space is easier to learn.
+
+\subsection{Bonus: transfer to another LLM}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\linewidth]{F9_cross_model_phi4mini.pdf}
+\caption{Did the policy learn general voting dynamics or Qwen-specific ones? Qwen-trained policies
+and baselines applied unchanged to Phi-4-mini-instruct on MATH-500.}\label{fig:crossmodel}
+\end{figure}
+
+We generated MATH-500 with 32 samples per problem from a second model of a \emph{different
+family}, Phi-4-mini-instruct (3.8B parameters, same prompt and sampling). It passed the pilot gates
+(98.8\% valid, pass@1 0.662, 10 points from voting), whereas Qwen3-1.7B failed the validity gate.
+Pass@1 on the full set is 0.648. Every Qwen-trained artifact is applied unchanged: Q-tables, DP
+tables, the baselines' tuned settings and the confidence edges.
+
+\begin{table}[ht]
+\centering
+\caption{Cross-model transfer to Phi-4-mini-instruct: objective $J$ (mean $\pm$ standard deviation
+over five seeds) and paired bootstrap for the votes-only policy against the best Qwen-tuned
+baseline.}\label{tab:crossmodel}
+\footnotesize
+\begin{tabular}{@{}llllll@{}}
+\toprule
+$\lambda$ & Q (votes + conf.) & Q (votes only) & Double Q & Best baseline & $\Delta J$ (votes only) [95\% CI] \\
+\midrule
+0.002 & $0.751 \pm 0.002$ & $0.758 \pm 0.001$ & $0.754 \pm 0.001$ & ASC 0.762 & $-0.004$ [$-0.005$, $-0.002$] \\
+0.01 & $0.705 \pm 0.004$ & $0.717 \pm 0.001$ & $0.719 \pm 0.001$ & ASC 0.721 & $-0.004$ [$-0.007$, $-0.001$] \\
+0.02 & $0.684 \pm 0.005$ & $0.686 \pm 0.001$ & $0.686 \pm 0.001$ & Fixed-$k$ 0.654 & $\mathbf{+0.033}$ [$+0.025$, $+0.041$] \\
+0.05 & $0.600 \pm 0.000$ & $0.599 \pm 0.000$ & $0.600 \pm 0.000$ & ASC 0.599 & $+0.000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ranking from MATH-500 with Qwen carries over (\cref{fig:crossmodel,tab:crossmodel}): RL beats
+fixed-$k$ everywhere, wins clearly at $\lambda = 0.02$ and trails tuned ASC slightly at small
+$\lambda$. \textbf{The vote-count policy transfers better than the one with model confidence.}
+Phi-4-mini is less confident per token (mean log-probability $-0.208$ vs.\ $-0.119$), so with
+Qwen's tertile edges 87\% of its states fall into the lowest confidence bin (Qwen: 40\%), and the
+votes + confidence policy over-samples (11.9 vs.\ 9.2 samples at $\lambda = 0.002$). Vote counts
+are a model-agnostic signal; log-probability confidence would have to be recalibrated per model.
+For this cache, answer clustering used two opt-in guards against stalls of the symbolic checker on
+long multivariate answers; 5 of about 16\,000 comparisons timed out.
+
+% ================================================================
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{Where RL wins.} For medium and large costs ($\lambda \ge 0.02$) the learned policy sits
+on the Pareto front, while the discrete thresholds of the heuristics jump past the right stopping
+point (ASC stops at 6.4 samples at $\lambda = 0.02$, fixed-$k$ at 3). The policy is obtained for any
+$\lambda$ by the same procedure, with no rule to design, and it tracks the DP optimum.
+
+\paragraph{Where it loses, and why.} At small $\lambda$ the stakes of each decision are tiny (a
+sample costs 0.002 to 0.01 of accuracy), so value errors of a few thousandths change the policy.
+The Beta rule of Adaptive-Consistency happens to be almost exactly the DP-optimal rule on this
+abstraction (its $J$ is within 0.001 of DP for $\lambda \le 0.01$), so a statistically noisy
+learner cannot beat it there. The gap is explained by maximization bias (\cref{sec:dpgap}); the DP
+reference, computed from the same data, shows that the abstraction itself does not allow much more.
+
+\paragraph{What the policy learned.} Stop when the leader is clearly ahead; the required margin
+shrinks as $n$ grows; spend more on split votes. This is the shape of the ASC rule: RL rediscovered
+it from reward alone and, unlike ASC, adapts the margin to the cost $\lambda$.
+
+\section{Limitations and future work}\label{sec:limitations}
+
+\begin{itemize}
+  \item \textbf{Two generators, one task family.} Training used only Qwen2.5-1.5B-Instruct;
+        transfer was checked on Phi-4-mini, where the confidence feature did not transfer. All
+        tasks are math problems with checkable answers.
+  \item \textbf{Finite pool.} Thirty-two cached samples per problem approximate unlimited sampling,
+        and sampling is without replacement.
+  \item \textbf{State abstraction.} The state ignores the question text, so ``optimal'' means
+        optimal for $(n, c_1, c_2, b)$. The confidence bin added nothing measurable.
+  \item \textbf{Hand-chosen cost.} $\lambda$ is set by hand; the real cost depends on the length of
+        the generation (a token-level cost $-\lambda \cdot \text{tokens}$ is a natural extension).
+  \item \textbf{Strong tuned heuristics.} With equal tuning effort ASC is as good as the DP optimum
+        at small $\lambda$; the advantage of RL is limited to larger $\lambda$.
+  \item \textbf{Labels for training.} Gold answers are needed to train the policy, not to apply it.
+  \item \textbf{Test size.} Five hundred problems limit the resolution: differences of about 0.005
+        are detectable only with paired evaluation (the intervals in \cref{tab:bootstrap} have a
+        half-width of 0.003 to 0.008).
+  \item \textbf{Post-hoc variant.} Double Q-learning was added after the first results; its budget
+        was chosen on validation, but it should be read as an analysis of the gap, not as a
+        pre-registered method.
+\end{itemize}
+Possible improvements: a richer state with a neural Q-function (answer entropy, number of distinct
+answers, lengths); a token-level cost; cascades that choose between a small and a large model; a
+verifier or reward model instead of gold labels; bias-corrected learners that remove the residual
+bias in both directions.
+
+\section{Reproducibility}\label{sec:repro}
+
+\begin{itemize}
+  \item The LLM caches (\texttt{data/cache/*.parquet}) are committed with sha256 hashes that are
+        verified on every load. GPU generation is not bit-for-bit deterministic, which is why the
+        cache is committed; everything after it is deterministic.
+  \item All randomness comes from explicit NumPy generators spawned from the seeds in the
+        configuration; there is no global random state. A golden test reproduces a committed
+        Q-table bit for bit.
+  \item \texttt{make reproduce} recomputes every result from the committed caches (about one hour
+        on a laptop CPU). A fresh clone in a new virtual environment reproduced all tables bit for
+        bit and every figure byte for byte.
+  \item Every result file stores the full configuration, the seed, the git commit and the package
+        versions. Code quality is checked by ruff, mypy (strict) and 166 tests (unit tests,
+        property-based tests, convergence to DP, an end-to-end smoke test and golden
+        reproducibility tests) in continuous integration.
+\end{itemize}
+
+\section*{AI-use statement}
+
+AI assistants (Claude, Anthropic) were used for: scoping the project idea, assisting with code
+implementation, debugging, and editing the report text. All experimental design decisions were
+reviewed by the author; all code was read, run and verified by the author; all reported numbers are
+produced by the submitted code from the saved results. The author takes full responsibility for the
+content.
+
+\section*{Contribution statement}
+
+Solo project. Maxim Abakarov: problem formulation, data generation, environment, algorithms,
+baselines, experiments, analysis, demo and report.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

@@ -63,10 +63,11 @@ reproduce:
 	$(PYTHON) scripts/make_figures.py --config $(CONFIG)
 	$(MAKE) cross-model FORCE=--force
 
-# Report: Markdown source -> LaTeX -> PDF (needs pdflatex).
+# Report: LaTeX source in report/latex -> report/report.pdf (needs pdflatex + bibtex).
 report:
-	$(PYTHON) report/md_to_tex.py
-	cd report && pdflatex -interaction=nonstopmode report.tex && pdflatex -interaction=nonstopmode report.tex
+	cd report/latex && pdflatex -interaction=nonstopmode main.tex && bibtex main \
+		&& pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+	cp report/latex/main.pdf report/report.pdf
 
 demo:
 	$(PYTHON) -m streamlit run demo/app.py

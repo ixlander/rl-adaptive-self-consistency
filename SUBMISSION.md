@@ -1,7 +1,7 @@
-# RL26 Endterm — submission package
+# RL26 Endterm: submission package
 
 **Project:** Learning When to Stop Sampling: Adaptive Self-Consistency for LLM Reasoning with Q-Learning
-**Team:** solo — Maxim Abakarov (KBTU)
+**Team:** solo, Maxim Abakarov (KBTU)
 **Repository:** https://github.com/ixlander/rl-adaptive-self-consistency (branch `main`)
 **Deadline:** Friday, December 11, 2026, 23:59
 
@@ -15,14 +15,14 @@
 | Report: states, actions, rewards, transitions, termination | report §3 (MDP table) |
 | Report: the selected RL algorithm | report §4 (tabular Q-learning; SARSA, Double Q-learning, DP reference) |
 | Report: experimental setup and results | report §5–7 |
-| Report: at least one meaningful baseline | report §6: fixed-k self-consistency, ratio threshold, Adaptive-Consistency, ESC, random stop, oracle, DP optimum — all tuned on train with the same objective |
+| Report: at least one meaningful baseline | report §6: fixed-k self-consistency, ratio threshold, Adaptive-Consistency, ESC, random stop, oracle, DP optimum; all tuned on train with the same objective |
 | Report: limitations and possible improvements | report §9 |
 | Figures | `figures/` (F1–F9, PNG + PDF) |
 | Tables | `tables/` (main table T1, paired bootstrap T2, DP gap, SARSA vs Q, sensitivity, transfer, cross-model T3) |
 | Saved results | `results/` (one JSON per run with config, seed, git commit and metrics; Q-tables as `.npz`) |
 | README | [`README.md`](README.md) |
-| AI-use statement | README → *AI-use statement*; report §11 |
-| Each member's contribution | README → *Contribution*; report §12 (solo project) |
+| AI-use statement | README → *AI-use statement*; report, *AI-use statement* |
+| Each member's contribution | README → *Contribution*; report, *Contribution statement* (solo project) |
 | Short recorded demonstration (backup) | **Demo video:** _add link here_ (see *Demo* below) |
 | ≥ 3 seeds, preferably 5; average and variability | 5 seeds {0,1,2,3,4} for every RL configuration; tables report mean ± std over seeds and paired-bootstrap 95% CIs |
 | Results reproducible from the submitted code | `make reproduce` (see below); verified on a fresh clone |
@@ -69,5 +69,5 @@ make demo        # interactive demo (Streamlit), offline; text version: make dem
   keeps 92% of the SC@16 gain with 57% fewer samples.
 - Within ≈0.005 J of the DP optimum; better than fixed-k self-consistency at every cost; best of
   all methods at λ = 0.02 (+0.026 J, 95% CI [0.018, 0.034]); slightly behind tuned
-  Adaptive-Consistency at small costs — explained by maximization bias (report §7.3).
+  Adaptive-Consistency at small costs, explained by maximization bias (report §7.3).
 - Transfers to GSM8K and to another LLM (Phi-4-mini) without retraining.

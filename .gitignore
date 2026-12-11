@@ -48,3 +48,9 @@ docs/defense_notes.md
 report/*.aux
 report/*.log
 report/*.out
+report/latex/*.aux
+report/latex/*.log
+report/latex/*.bbl
+report/latex/*.blg
+report/latex/*.out
+report/latex/main.pdf

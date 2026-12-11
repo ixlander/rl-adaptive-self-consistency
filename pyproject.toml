@@ -30,7 +30,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B011"]
-"report/md_to_tex.py" = ["E501"]  # LaTeX formula table
 
 [tool.mypy]
 python_version = "3.12"

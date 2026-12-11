@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/ixlander/rl-adaptive-self-consistency/actions/workflows/ci.yml/badge.svg)](https://github.com/ixlander/rl-adaptive-self-consistency/actions/workflows/ci.yml)
 
-**RL26 course project — Maxim Abakarov (KBTU), solo.**
+**RL26 course project, Maxim Abakarov (KBTU), solo.**
 
 Self-consistency improves LLM reasoning by sampling several chain-of-thought solutions and
 returning the majority answer, but it spends the same number of samples on every question.
 This project formulates *"draw another sample or stop and answer?"* as a Markov decision
-process (optimal stopping) — state = vote counts and model confidence, reward = correctness
-minus a per-sample cost λ — and learns the stopping policy with **tabular Q-learning** on real
+process (optimal stopping), with state = vote counts and model confidence and reward = correctness
+minus a per-sample cost λ, and learns the stopping policy with **tabular Q-learning** on real
 cached generations of **Qwen2.5-1.5B-Instruct** for **MATH-500** (plus GSM8K for transfer).
 It is compared with fixed-k self-consistency, Adaptive-Consistency (Aggarwal et al., 2023), ESC
 (Li et al., 2024), a ratio threshold, a DP-optimal reference and an oracle.
@@ -31,14 +31,14 @@ report: [`report/report.pdf`](report/report.pdf)).**
 - It stays within ≈0.005 J of a dynamic-programming optimum on the same state abstraction and
   beats fixed-k self-consistency at every cost.
 - It beats all tuned heuristics at λ = 0.02 (+0.026 J, 95% CI [0.018, 0.034]) but trails tuned
-  Adaptive-Consistency by ≈0.005 J for λ ≤ 0.01 — traced to maximization bias; Double Q-learning
+  Adaptive-Consistency by ≈0.005 J for λ ≤ 0.01, traced to maximization bias; Double Q-learning
   flips the bias (see the report, §7.3).
 - The policy transfers from MATH to GSM8K without retraining (same ranking against baselines).
-- **Bonus — another LLM:** applied unchanged to Phi-4-mini-instruct (a different model family),
+- **Bonus, another LLM:** applied unchanged to Phi-4-mini-instruct (a different model family),
   the vote-count policy keeps its ranking (+0.033 J vs the best baseline at λ = 0.02); the
   log-prob confidence feature does not transfer between models (report §7.9, F9, T3).
 
-**Submission package:** see [`SUBMISSION.md`](SUBMISSION.md) — where each required item is.
+**Submission package:** see [`SUBMISSION.md`](SUBMISSION.md) for where each required item is.
 **Demo video:** see `SUBMISSION.md` (recorded backup of the live demo).
 <!-- RESULTS:END -->
 
@@ -72,13 +72,13 @@ all tests including slow ones) and `pre-commit install`.
 The cache in `data/cache/` (2000 problems x 32 samples, 4 MB) is committed because **LLM
 generation on GPU is not bit-for-bit deterministic**; everything downstream of it is.
 
-1. `python -m sc_rl.data.build_splits` — splits from pinned Hugging Face dataset revisions
+1. `python -m sc_rl.data.build_splits`: splits from pinned Hugging Face dataset revisions
    (already committed in `data/splits/` and `data/problems/`).
 2. Generation (vLLM, Linux GPU). Easiest: import `notebooks/generate_cache_kaggle.ipynb` into
    Kaggle (GPU T4 x2, Internet on) and *Save & Run All*; it took 3 h on 2x T4. Locally:
    `pip install -r requirements-gen.txt vllm` and
    `python -m sc_rl.data.generate_cache --split train,val,test,transfer`.
-3. `python -m sc_rl.data.build_cache --split <split>` for each split — answer extraction,
+3. `python -m sc_rl.data.build_cache --split <split>` for each split: answer extraction,
    clustering of equivalent answers (math-verify), parquet + `*_meta.json` with sha256.
 
 ## Repository layout
@@ -94,7 +94,7 @@ generation on GPU is not bit-for-bit deterministic**; everything downstream of i
 | `scripts/` | `run_experiments.py`, `make_figures.py`, `run_pilot.py` |
 | `results/`, `figures/`, `tables/` | saved results (JSON + Q-tables), figures (PNG/PDF), tables (CSV/MD) |
 | `demo/` | Streamlit app and text CLI |
-| `report/` | `report.md` (source), `report.tex` + `report.pdf` (LaTeX; build: `make report`) |
+| `report/` | `report.pdf`; LaTeX source in `report/latex/` (`main.tex`, `references.bib`; build: `make report`) |
 | `docs/DECISIONS.md` | every deviation from the original plan, with reasons |
 | `tests/` | unit, property-based (hypothesis), convergence, smoke and reproducibility tests |
 
