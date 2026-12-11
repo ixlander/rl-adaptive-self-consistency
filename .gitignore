@@ -41,3 +41,7 @@ kaggle_out_model2/
 data/cache/model2/texts_test.jsonl.gz
 results/build_model2.log
 dist/
+
+# Personal notes (kept local, not part of the submission)
+docs/demo_script.md
+docs/defense_notes.md
