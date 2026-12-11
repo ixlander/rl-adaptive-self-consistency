@@ -94,7 +94,7 @@ generation on GPU is not bit-for-bit deterministic**; everything downstream of i
 | `scripts/` | `run_experiments.py`, `make_figures.py`, `run_pilot.py` |
 | `results/`, `figures/`, `tables/` | saved results (JSON + Q-tables), figures (PNG/PDF), tables (CSV/MD) |
 | `demo/` | Streamlit app and text CLI |
-| `report/` | `report.md`, `report.pdf` (build: `python report/build_pdf.py`) |
+| `report/` | `report.md` (source), `report.tex` + `report.pdf` (LaTeX; build: `make report`) |
 | `docs/DECISIONS.md` | every deviation from the original plan, with reasons |
 | `tests/` | unit, property-based (hypothesis), convergence, smoke and reproducibility tests |
 

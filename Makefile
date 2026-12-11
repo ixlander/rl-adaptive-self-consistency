@@ -5,7 +5,7 @@ CONFIG ?= configs/default.yaml
 export PYTHONHASHSEED := 0
 
 .PHONY: help install install-dev test test-all coverage lint format typecheck check \
-        data-checks experiments figures cross-model reproduce demo demo-cli clean
+        data-checks experiments figures cross-model reproduce report demo demo-cli clean
 
 help:
 	@echo "make install | install-dev | test | test-all | coverage | lint | format | typecheck"
@@ -62,6 +62,11 @@ reproduce:
 	$(PYTHON) scripts/run_experiments.py --config $(CONFIG) --force
 	$(PYTHON) scripts/make_figures.py --config $(CONFIG)
 	$(MAKE) cross-model FORCE=--force
+
+# Report: Markdown source -> LaTeX -> PDF (needs pdflatex).
+report:
+	$(PYTHON) report/md_to_tex.py
+	cd report && pdflatex -interaction=nonstopmode report.tex && pdflatex -interaction=nonstopmode report.tex
 
 demo:
 	$(PYTHON) -m streamlit run demo/app.py

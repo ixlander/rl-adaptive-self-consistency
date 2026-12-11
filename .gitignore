@@ -45,3 +45,6 @@ dist/
 # Personal notes (kept local, not part of the submission)
 docs/demo_script.md
 docs/defense_notes.md
+report/*.aux
+report/*.log
+report/*.out
